@@ -914,9 +914,13 @@ wire SPEC_SLOT = ~SD_DMA_TO_ROM &
                  ( (clk_q & (clk_cnt <= 4'd10) & (~SNES_PSRAM_HIT | (SPEC_HIT & (~spec_writable_r | spec_rd_seen | spec_quiet))))
                  | (~clk_q & (clk_cnt >= 4'd8) & (clk_cnt <= 4'd11) & addr_settled & ~SNES_PSRAM_HIT));
 
-// second idle clock: psram_ce's recovery pulse is over, the next read gets its full window
+// second idle clock: psram_ce's recovery pulse is over, the next read gets its full window.
+// Nothing starts before the configuration register load is done (psram_crload below): it
+// takes the pins from whatever runs, so a SNES read in flight would leave a wrong word
+// marked valid in SPEC_DATAr.
+wire PSRAM_CR_DONE;
 reg spec_idle_r = 1'b0;
-always @(posedge CLK2) spec_idle_r <= (STATE == ST_IDLE);
+always @(posedge CLK2) spec_idle_r <= (STATE == ST_IDLE) & PSRAM_CR_DONE;
 
 wire [7:0] SNES_ROM_DOUT = SPEC_HIT
                            ? (SPEC_BUSY ? (SPEC_ADDRr[0] ? ROM_DATA[7:0] : ROM_DATA[15:8])
@@ -1046,13 +1050,35 @@ pll snes_pll(
   .areset(DCM_RST)
 );
 
+// PSRAM configuration register load after configuration (0070h, the
+// datasheet's power-up value; every boot leaves 0000h): it owns
+// ZZ#, CE#, WE# and the address while active, and memory accesses
+// wait until it is done (spec_idle_r)
+wire PSRAM_CR_ACTIVE, PSRAM_CR_ZZ_N, PSRAM_CR_CE_N, PSRAM_CR_WE_N;
+wire [21:0] PSRAM_CR_ADDR;
+psram_crload psram_crload(
+  .CLK(CLK2),
+  .LOCKED(DCM_LOCKED),
+  .BUSY(SD_DMA_TO_ROM),
+  .ACTIVE(PSRAM_CR_ACTIVE),
+  .DONE(PSRAM_CR_DONE),
+  .ZZ_N(PSRAM_CR_ZZ_N),
+  .CE_N(PSRAM_CR_CE_N),
+  .WE_N(PSRAM_CR_WE_N),
+  .ADDR(PSRAM_CR_ADDR)
+);
+
 wire ROM_CHIP;
 assign ROM_CHIP   = (SD_DMA_TO_ROM) ? MCU_ADDR[23]   : SPEC_BUSY ? SPEC_ADDRr[23]   : CTX_HIT ? CTX_ROM_ADDRr[23]   : DMA_HIT ? DMA_ROM_ADDRr[23]   : MCU_HIT ? ROM_ADDRr[23]   : MAPPED_SNES_ADDR[23];
-assign ROM_ADDR   = (SD_DMA_TO_ROM) ? MCU_ADDR[22:1] : SPEC_BUSY ? SPEC_ADDRr[22:1] : CTX_HIT ? CTX_ROM_ADDRr[22:1] : DMA_HIT ? DMA_ROM_ADDRr[22:1] : MCU_HIT ? ROM_ADDRr[22:1] : MAPPED_SNES_ADDR[22:1];
+assign ROM_ADDR   = PSRAM_CR_ACTIVE ? PSRAM_CR_ADDR
+                  : (SD_DMA_TO_ROM) ? MCU_ADDR[22:1] : SPEC_BUSY ? SPEC_ADDRr[22:1] : CTX_HIT ? CTX_ROM_ADDRr[22:1] : DMA_HIT ? DMA_ROM_ADDRr[22:1] : MCU_HIT ? ROM_ADDRr[22:1] : MAPPED_SNES_ADDR[22:1];
 assign ROM_ADDR0  = (SD_DMA_TO_ROM) ? MCU_ADDR[0]    : SPEC_BUSY ? SPEC_ADDRr[0]    : CTX_HIT ? CTX_ROM_ADDRr[0]    : DMA_HIT ? DMA_ROM_ADDRr[0]    : MCU_HIT ? ROM_ADDRr[0]    : MAPPED_SNES_ADDR[0];
 
 
-assign ROM_ZZ = 1'b1;
+assign ROM_ZZ = PSRAM_CR_ZZ_N;
+wire PSRAM_1CE, PSRAM_2CE;
+assign ROM_1CE = PSRAM_CR_ACTIVE ? PSRAM_CR_CE_N : PSRAM_1CE;
+assign ROM_2CE = PSRAM_CR_ACTIVE ? PSRAM_CR_CE_N : PSRAM_2CE;
 psram_ce psram_ce(
   .CLK(CLK2),
   .ROM_CHIP(ROM_CHIP),
@@ -1064,8 +1090,8 @@ psram_ce psram_ce(
   .OTHER_ACTIVE(CTX_HIT | DMA_HIT | MCU_HIT | SPEC_BUSY),
   .SD_DMA_TO_ROM(SD_DMA_TO_ROM),
   .SD_DMA_SRAM_ACTIVE(SD_DMA_SRAM_ACTIVE),
-  .ROM_1CE(ROM_1CE),
-  .ROM_2CE(ROM_2CE)
+  .ROM_1CE(PSRAM_1CE),
+  .ROM_2CE(PSRAM_2CE)
 );
 
 // The 8-bit SRAM (battery-backed; CE# is low whenever the board has power)
@@ -1431,7 +1457,11 @@ assign ROM_DATA[15:8] = ROM_ADDR0 ? 8'bZ
                                         : 8'bZ
                          );
 
-assign ROM_WE = SD_DMA_TO_ROM
+assign ROM_WE =
+`ifdef MK3
+                PSRAM_CR_ACTIVE ? PSRAM_CR_WE_N :
+`endif
+                SD_DMA_TO_ROM
                 ? MCU_WRITE
                 : CTX_WE_HIT ? 1'b0
                 : DMA_WE_HIT ? 1'b0

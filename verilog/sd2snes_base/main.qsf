@@ -519,6 +519,7 @@ set_global_assignment -name VERILOG_FILE mcu_cmd.v
 set_global_assignment -name VERILOG_FILE main.v
 set_global_assignment -name VERILOG_FILE ../common/psram_ce.v
 set_global_assignment -name VERILOG_FILE dma.v
+set_global_assignment -name VERILOG_FILE ../common/psram_crload.v
 set_global_assignment -name VERILOG_FILE dac.v
 set_global_assignment -name VERILOG_FILE ctx.v
 set_global_assignment -name VERILOG_FILE clk_test.v
