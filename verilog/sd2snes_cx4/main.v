@@ -642,6 +642,17 @@ psram_ce psram_ce(
   .ROM_2CE(ROM_2CE)
 );
 
+// The 8-bit SRAM (battery-backed; CE# is low whenever the board has power)
+// isn't used by this core. Left undriven, its pins would be tied to GND:
+// WE# and OE# low at address 0 overwrite that byte while the core runs,
+// and when the FPGA is unconfigured the address lines rise on the weak
+// pull-ups ahead of WE#, writing more bytes on the way. Hold WE# and OE#
+// high and the address at the pull-ups' 7FFFFh, so that neither
+// configuration edge moves a pin.
+assign RAM_WE = 1'b1;
+assign RAM_OE = 1'b1;
+assign RAM_ADDR = 19'h7ffff;
+
 snescmd_buf snescmd (
   .clock(CLK2), // input clka
   .wren_a(SNES_WR_end & ((snescmd_unlock | feat_cmd_unlock) & snescmd_enable)), // input [0 : 0] wea

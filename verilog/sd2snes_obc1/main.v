@@ -641,6 +641,17 @@ psram_ce psram_ce(
   .ROM_2CE(PSRAM_2CE)
 );
 
+// The 8-bit SRAM (battery-backed; CE# is low whenever the board has power)
+// isn't used by this core. Left undriven, its pins would be tied to GND:
+// WE# and OE# low at address 0 overwrite that byte while the core runs,
+// and when the FPGA is unconfigured the address lines rise on the weak
+// pull-ups ahead of WE#, writing more bytes on the way. Hold WE# and OE#
+// high and the address at the pull-ups' 7FFFFh, so that neither
+// configuration edge moves a pin.
+assign RAM_WE = 1'b1;
+assign RAM_OE = 1'b1;
+assign RAM_ADDR = 19'h7ffff;
+
 // The address mux already points at the SNES during a read preemption. Keep
 // its selected chip active directly instead of inserting owner-recovery delay.
 assign ROM_1CE = SNES_PSRAM_READ_PREEMPT
