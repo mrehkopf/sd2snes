@@ -152,7 +152,18 @@ reg SNES_reset_strobe = 0;
 reg free_strobe = 0;
 
 // snes address bus delayed by 6 cycles, 4 respect SNES_READ and SNES_WRITE
+`ifdef MK3
+// register the filtered address one stage early; this gives the same value as
+// SNES_ADDRr[5] & SNES_ADDRr[4] but from a register instead of the shift
+// register's RAM taps, so the PSRAM /CE decode (OTHER_ACTIVE, sampled by
+// psram_ce on falling clock edges) gets enough of the half cycle
+reg [23:0] SNES_ADDR = 24'h000000;
+always @(posedge CLK2) begin
+  SNES_ADDR <= SNES_ADDRr[4] & SNES_ADDRr[3];
+end
+`else
 wire [23:0] SNES_ADDR = (SNES_ADDRr[5] & SNES_ADDRr[4]);
+`endif
 wire [7:0] SNES_PA = (SNES_PAr[5] & SNES_PAr[4]);
 wire [7:0] SNES_DATA_IN = (SNES_DATAr[3] & SNES_DATAr[2]);
 
