@@ -151,7 +151,7 @@ mdesc_ingame_shortreset:          .text "Go back to menu on short reset if enabl
 mdesc_ingame_enable:              .text "Required for in-game buttons and 7E/7F cheats", 0
 mdesc_ingame_buttons:             .text "Enable in-game buttons (reset, en/disable cheats…). Requires in-game hook to be enabled.", 0
 mdesc_ingame_holdoff:             .text "Wait 10 seconds before enabling hook (helps some games boot with hook enabled)", 0
-mdesc_ingame_savestate:           .text "Enable in-game savestates and choose controller. Default: Save - Start+L / Load - Start+R", 0
+mdesc_ingame_savestate:           .text "Enable in-game savestates and choose controller. Default: Save - Start+R / Load - Start+L", 0
 mdesc_savestate_slots:            .text "Enable savestate slots. Select+Dpad: Each direction is a slot to choose", 0
 mdesc_loadstate_delay:            .text "Adjust the load state delay (frames)", 0
 mdesc_sgb_enable_hooks:           .text "Required for in-game buttons", 0
