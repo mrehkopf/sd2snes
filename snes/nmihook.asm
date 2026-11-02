@@ -72,7 +72,7 @@ nmi_patches:
 nmi_branch3:
 - bra - ; branch3: nmi_savestate or nmi_exit
 nmi_savestate:
-  jsl savestate_handler
+  jml ss_entry
 nmi_exit:
 ; clean up
   rep #$20
@@ -158,6 +158,42 @@ resethook_loop:
 nmihook_end:
 .text "bram_end"
 
+; nmi_exit at its BRAM address
+NMI_EXIT_BRAM = BRAM_PAYLOAD + nmi_exit - nmihook
+
+; Savestate entry and exit stubs. The firmware copies them to BRAM_SS_STUBS
+; (pointer at $C0FF02). They switch the shadow freeze and the C0-FF overlay
+; while running from BRAM, so the overlay is only mapped while HDMA is off
+; and no code runs from $C0 while it is not mapped (savestate.asm).
+; All stores are long: DB is the game's.
+ss_stubs_load:
+  .logical BRAM_SS_STUBS
+; from nmi_savestate: P and A pushed by the hook, A 8-bit, I set
+ss_entry:
+  .as
+  lda #SS_CTRL_FREEZE
+  sta @l SS_CTRL                ; freeze the shadow, clear the trigger
+  lda #$00
+  sta @l $00420c                ; HDMA off before the overlay is mapped
+  lda #SS_CTRL_FREEZE | SS_CTRL_MAP
+  sta @l SS_CTRL
+  jml savestate_handler
+
+; from savestate_handler with jml: A 8-bit = the game's $420C, all other
+; registers restored (except A and P, which nmi_exit pulls)
+ss_exit:
+  .as
+  xba
+  lda #$00
+  sta @l SS_CTRL                ; freeze and overlay off
+  xba
+  sta @l $00420c                ; HDMA back on after the overlay is gone
+  jmp NMI_EXIT_BRAM
+ss_stubs_end:
+  .endlogical
+
+.cerror ss_stubs_end > BRAM_SS_STUBS_END, format("savestate stubs overlap NMI_PAD: $%02x bytes, $%02x available", ss_stubs_end - BRAM_SS_STUBS, BRAM_SS_STUBS_END - BRAM_SS_STUBS)
+
 .cerror resethook - nmihook != BRAM_RESET_HOOK - BRAM_PAYLOAD, format("resethook must be at BRAM_RESET_HOOK (offset $%02x), but is at offset $%02x", BRAM_RESET_HOOK - BRAM_PAYLOAD, resethook - nmihook)
 .cerror nmihook_end - nmihook > NMI_WRAM_CHEATS - BRAM_PAYLOAD, format("nmihook overlaps NMI_WRAM_CHEATS: $%02x bytes, $%02x available", nmihook_end - nmihook, NMI_WRAM_CHEATS - BRAM_PAYLOAD)
 
@@ -178,3 +214,4 @@ fpga_branch .macro site, target, offset
 .fpga_branch nmi_branch2, nmi_exit,        $09
 .fpga_branch nmi_branch2, nmi_stop,        $14
 .fpga_branch nmi_branch3, nmi_savestate,   $00
+.fpga_branch nmi_branch3, nmi_exit,        $04

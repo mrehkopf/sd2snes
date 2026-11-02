@@ -1,7 +1,10 @@
 ; ROM header, reset/interrupt stubs and vectors at $C0FF00
 hdr_start:
-; pointer to the in-game NMI/IRQ hook, read by firmware (snescmd_prepare_nmihook)
+; pointers read by firmware (snescmd_prepare_nmihook): the in-game NMI/IRQ
+; hook ($FF00, MENU_ADDR_BRAM_SRC) and the savestate stubs ($FF02,
+; MENU_ADDR_SS_STUBS_SRC)
   .word <>nmihook
+  .word <>ss_stubs_load
 
 RESET:
   sei
