@@ -103,6 +103,8 @@ void prepare_audio_track(uint16_t msu_track, uint32_t audio_offset) {
   strcpy(strrchr((char*)file_buf, (int)'.'), suffix);
   DBG_MSU1 printf("filename: %s\n", file_buf);
   dac_reset(audio_sect_offset_sample);
+  /* the read position is now in the first page: mask the artifact, it isn't a page change */
+  fpga_status_now &= ~MSU_FPGA_STATUS_DAC_READ_MSB;
   set_msu_status(MSU_SNES_STATUS_CLEAR_AUDIO_PLAY | MSU_SNES_STATUS_CLEAR_AUDIO_REPEAT);
   if(f_open(&msuaudio, (const TCHAR*)file_buf, FA_READ) == FR_OK) {
     msuaudio.cltbl = pcm_cltbl;
