@@ -9,6 +9,7 @@
 #include "cfg.h"
 #include "cheat.h"
 #include "fpga.h"
+#include "timer.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -16,7 +17,12 @@
 extern cfg_t CFG;
 extern snes_romprops_t romprops;
 
+static uint8_t ss_active;
+static uint8_t ss_req_sent;
+static tick_t ss_req_ticks;
+
 void savestate_program() {
+  ss_active = 0;
   if(romprops.fpga_conf != NULL
      && romprops.fpga_conf != FPGA_BASE
      /* && romprops.fpga_conf != FPGA_DSP */) {
@@ -31,13 +37,17 @@ void savestate_program() {
 
   savestate_enable_handler(CFG.enable_ingame_savestate);
   if(CFG.enable_ingame_savestate) {
-    sram_writeshort(0x0101, SS_REQ_ADDR);
+    sram_writeshort(0x0000, SS_REQ_ADDR);
+    sram_writebyte(0, SS_OP_ADDR);
     sram_writebyte(CFG.loadstate_delay, SS_DELAY_ADDR);
     sram_writebyte(CFG.enable_savestate_slots, SS_SLOTS_ADDR);
     sram_writebyte(CFG.enable_ingame_savestate, SS_CTRL_ADDR);
     savestate_set_inputs();
     savestate_set_fixes();
     load_backup_state();
+    fpga_write_cheat(SS_FPGA_FLAGS, SS_FPGA_REQUEST_CLR);
+    ss_req_sent = 0;
+    ss_active = 1;
   }
 }
 
@@ -46,16 +56,11 @@ void savestate_set_inputs() {
   char buf[5];
   char * str;
   uint16_t input;
+  uint16_t save = CFG.ingame_buttons_savestate;
+  uint16_t load = CFG.ingame_buttons_loadstate;
+  /* the D-pad picks the slot */
+  uint16_t slot = CFG.ingame_buttons_changestate & ~SS_DPAD;
   snprintf(buf, 5, "%04X", romprops.header.chk);
-
-  input = CFG.ingame_buttons_savestate;
-  sram_writeshort(input, SS_SAVE_INPUT_ADDR);
-
-  input = CFG.ingame_buttons_loadstate;
-  sram_writeshort(input, SS_LOAD_INPUT_ADDR);
-
-  input = CFG.ingame_buttons_changestate;
-  sram_writeshort(input, SS_SLOTS_INPUT_ADDR);
 
   yaml_file_open(SS_INPUTFILE, FA_READ);
   if(file_res) {
@@ -63,16 +68,22 @@ void savestate_set_inputs() {
   }
   if(!err) {
     yaml_token_t tok;
-    if(yaml_get_itemvalue(buf, &tok)) { 
+    if(yaml_get_itemvalue(buf, &tok)) {
       str = strtok(tok.stringvalue, ";, \t");
-      input = cfg_buttons_string2bits(str);
-      if(input > 0) sram_writeshort(input, SS_SAVE_INPUT_ADDR);
+      input = str ? cfg_buttons_string2bits(str) : 0;
+      if(input > 0) save = input;
       str = strtok(NULL, ";, \t");
-      input = cfg_buttons_string2bits(str);
-      if(input > 0) sram_writeshort(input, SS_LOAD_INPUT_ADDR);
+      input = str ? cfg_buttons_string2bits(str) : 0;
+      if(input > 0) load = input;
     }
   }
   yaml_file_close();
+
+  sram_writeshort(save, SS_SAVE_INPUT_ADDR);
+  sram_writeshort(load, SS_LOAD_INPUT_ADDR);
+  sram_writeshort(slot, SS_SLOTS_INPUT_ADDR);
+  fpga_write_cheat(SS_FPGA_HOTKEYS, ((uint32_t)load << 16) | save);
+  fpga_write_cheat(SS_FPGA_HOTKEYS2, CFG.enable_savestate_slots ? slot : 0);
 }
 
 /* convert a YAML record into binary fix data for the savestate handler.
@@ -236,7 +247,33 @@ void savestate_enable_handler(int enable) {
   uint16_t flags;
   printf("savestate_enable_handler->%d\n", enable);
   flags = (enable ? 0x0040 : 0x4000);
-  fpga_write_cheat(7, flags);
+  fpga_write_cheat(SS_FPGA_FLAGS, flags);
+}
+
+/* Called on every game loop iteration. Returns the handler's request
+   (SNES_CMD_SAVESTATE/LOADSTATE) or 0.
+   USB tools request a save or load by writing $FE1000/$FE1001. The handler
+   only runs on an FPGA trigger, so the request is passed on, and again every
+   250 ms in case the FPGA missed it; the handler clears the bytes. */
+uint8_t savestate_poll() {
+  uint8_t op;
+  if(!ss_active) {
+    return 0;
+  }
+  if(sram_readshort(SS_REQ_ADDR)) {
+    if(!ss_req_sent || getticks() > ss_req_ticks + MS_TO_TICKS(250)) {
+      fpga_write_cheat(SS_FPGA_FLAGS, SS_FPGA_REQUEST);
+      ss_req_sent = 1;
+      ss_req_ticks = getticks();
+    }
+  } else {
+    ss_req_sent = 0;
+  }
+  op = sram_readbyte(SS_OP_ADDR);
+  if(op == SNES_CMD_SAVESTATE || op == SNES_CMD_LOADSTATE) {
+    return op;
+  }
+  return 0;
 }
 
 void load_backup_state() {
@@ -249,9 +286,16 @@ void load_backup_state() {
   snprintf(extend, sizeof(extend), "%02d.state", slot);
   append_file_basename(line, (char*)file_lfn, extend, sizeof(line));
 
-  load_sram((uint8_t*) line, 0xF00000L);
+  /* without a complete state file the buffer holds something else (the
+     menu's skin, an older state), so the handler must not load it */
+  uint8_t valid = load_sram((uint8_t*) line, SS_BUF_ADDR) == SS_STATE_SIZE;
+  if(!valid) {
+    printf("load_backup_state: no state in slot %d\n", slot);
+  }
+  sram_writebyte(valid, SS_VALID_ADDR);
   file_res = FR_OK;
-  // clear the busy bit in the slot
+  // request done, clear the busy bit in the slot
+  sram_writebyte(0, SS_OP_ADDR);
   sram_writebyte(slot, SS_SLOTS_ADDR);
 }
 
@@ -265,7 +309,8 @@ void save_backup_state() {
   snprintf(extend, sizeof(extend), "%02d.state", slot);
   append_file_basename(line, (char*)file_lfn, extend, sizeof(line));
 
-  save_sram((uint8_t*) line, 0x50000L, 0xF00000L);
-  // clear the busy bit in the slot
+  save_sram((uint8_t*) line, SS_STATE_SIZE, SS_BUF_ADDR);
+  // request done, clear the busy bit in the slot
+  sram_writebyte(0, SS_OP_ADDR);
   sram_writebyte(slot, SS_SLOTS_ADDR);
 }

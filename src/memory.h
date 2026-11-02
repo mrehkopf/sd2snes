@@ -33,6 +33,7 @@
 extern char current_filename[];
 
 #define MENU_ADDR_BRAM_SRC           (0xFF00)
+#define MENU_ADDR_SS_STUBS_SRC       (0xFF02) /* pointer to the savestate stubs */
 
 #define SRAM_ROM_ADDR                (0x000000L)
 #define SRAM_SAVE_ADDR               (0xE00000L)

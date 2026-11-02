@@ -290,7 +290,8 @@ int msu1_loop() {
   fpga_status_now = fpga_status();
   while(msu_res == SNES_RESET_NONE){
     msu_res = get_snes_reset_state();
-    cmd = snes_get_mcu_cmd();
+    uint8_t ss_cmd = savestate_poll();
+    cmd = ss_cmd ? ss_cmd : snes_get_mcu_cmd();
     if(cmd) {
       switch(cmd) {
         case SNES_CMD_RESET_LOOP_FAIL:
@@ -318,7 +319,7 @@ int msu1_loop() {
           printf("unknown cmd: %02x\n", cmd);
           break;
       }
-      snes_set_mcu_cmd(0);
+      if(!ss_cmd) snes_set_mcu_cmd(0);
     }
     cli_entrycheck();
     if (!cmd) { cmd = usbint_handler(); }

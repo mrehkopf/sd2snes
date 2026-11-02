@@ -66,7 +66,20 @@
                                 tt = target (see above)
                                 i = increment (see above)
 
-        E0        ssrr          set MSU-1 status register (=FPGA status [7:0])
+        D0        hhll          set snescmd (BRAM) address
+        D1        -             read snescmd (BRAM), address increment
+        D2        {xx}*         write snescmd (BRAM), address increment
+        D3        iiaaaaaaaa    write cheat/hook word aaaaaaaa at index ii:
+                                0-5: ROM cheat (address << 8 | data)
+                                6: ROM cheat enable mask
+                                7: hook flags: bits 0-6 set cheats, NMI hook,
+                                   IRQ hook, holdoff, buttons, WRAM cheats,
+                                   savestates; bits 8-14 reset them; bit 7
+                                   sets the savestate trigger, bit 15 resets it
+                                8: savestate hotkeys load << 16 | save
+                                9: savestate hotkeys menu << 16 | slot
+
+        E0        ssrr         set MSU-1 status register (=FPGA status [7:0])
                                 ss = bits to set in status register (1=set)
                                 rr = bits to reset in status register (1=reset)
 

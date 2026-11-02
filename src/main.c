@@ -212,8 +212,8 @@ int main(void) {
     /* force memory size + mapper */
     set_rom_mask(0x3fffff);
     set_mapper(0x7);
-    /* disable all cheats+hooks */
-    fpga_write_cheat(7, 0x3f00);
+    /* disable all cheats+hooks, savestates and the savestate trigger */
+    fpga_write_cheat(7, 0xff00);
     /* reset DAC */
     dac_pause();
     dac_reset(0);
@@ -553,12 +553,17 @@ int main(void) {
       } else {
         if (resetState == SNES_RESET_SHORT) resetButtonState = 1;
         
-        if(getticks() > loop_ticks + 25) {
-          loop_ticks = getticks();
- //         sram_reliable();
-          printf("%s ", get_cic_statename(get_cic_state()));
-          cmd=snes_main_loop();
-          if (usb_cmd && !cmd) cmd = usb_cmd;
+        /* savestate handler requests are served at once, the rest every 250 ms */
+        uint8_t ss_cmd = savestate_poll();
+        if(ss_cmd || getticks() > loop_ticks + 25) {
+          cmd = ss_cmd;
+          if(!cmd) {
+            loop_ticks = getticks();
+ //           sram_reliable();
+            printf("%s ", get_cic_statename(get_cic_state()));
+            cmd=snes_main_loop();
+            if (usb_cmd && !cmd) cmd = usb_cmd;
+          }
           if(cmd) {
             printf("snes loop cmd=%02x\n", cmd);
             switch(cmd) {
@@ -593,7 +598,7 @@ int main(void) {
                 printf("unknown cmd: %02x\n", cmd);
                 break;
             }
-            snes_set_mcu_cmd(0);
+            if(!ss_cmd) snes_set_mcu_cmd(0);
           }
         }
       }

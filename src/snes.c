@@ -627,6 +627,10 @@ void snescmd_prepare_nmihook() {
 //  snescmd_writeblock(bram, SNESCMD_HOOKS, 40);
   snescmd_writeblock(bram, SNESCMD_INGAME_HOOK, BRAM_SIZE);
   reset_hook_skip = bram[SNESCMD_RESET_HOOK + 1 - SNESCMD_INGAME_HOOK];
+  /* savestate entry/exit stubs (snes/nmihook.asm) */
+  bram_src = sram_readshort(SRAM_MENU_ADDR + MENU_ADDR_SS_STUBS_SRC);
+  sram_readblock(bram, SRAM_MENU_ADDR + bram_src, SNESCMD_SS_STUBS_SIZE);
+  snescmd_writeblock(bram, SNESCMD_SS_STUBS, SNESCMD_SS_STUBS_SIZE);
 }
 
 void status_load_to_menu() {
