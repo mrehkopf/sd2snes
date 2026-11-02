@@ -514,6 +514,8 @@ msu snes_msu (
 
 wire [23:0] CTX_ADDR;
 wire [15:0] CTX_DOUT;
+wire ss_freeze;   // from cheat.v: savestate handler controls
+wire ss_overlay;
 
 ctx snes_ctx (
   .clkin(CLK2),
@@ -536,6 +538,7 @@ ctx snes_ctx (
   .BUS_RDY(CTX_RDY),
 
   .snescmd_unlock(snescmd_unlock),
+  .freeze(ss_freeze),
 
   .ROM_ADDR(CTX_ADDR),
   .ROM_DATA(CTX_DOUT),
@@ -616,7 +619,7 @@ reg [7:0] MCU_DINr;
 wire [7:0] MCU_DOUT;
 wire [31:0] cheat_pgm_data;
 wire [7:0] cheat_data_out;
-wire [2:0] cheat_pgm_idx;
+wire [3:0] cheat_pgm_idx;
 
 mcu_cmd snes_mcu_cmd(
   .clk(CLK2),
@@ -714,6 +717,7 @@ address snes_addr(
   .map_Fx_rd_unlock(map_Fx_rd_unlock_r),
   .map_Fx_wr_unlock(map_Fx_wr_unlock_r),
   .snescmd_unlock(snescmd_unlock),
+  .ss_overlay(ss_overlay),
   //MSU-1
   .msu_enable(msu_enable),
   //DMA-1
@@ -771,7 +775,9 @@ cheat snes_cheat(
   .data_out(cheat_data_out),
   .cheat_hit(cheat_hit),
   .snescmd_unlock(snescmd_unlock),
-  .map_unlock(map_unlock)
+  .map_unlock(map_unlock),
+  .ss_freeze(ss_freeze),
+  .ss_overlay(ss_overlay)
 );
 
 wire [7:0] snescmd_dout;

@@ -38,17 +38,28 @@ module cheat(
   input pad_latch,
   input snes_ajr,
   input SNES_cycle_start,
-  input [2:0] pgm_idx,
+  input [3:0] pgm_idx,
   input pgm_we,
   input [31:0] pgm_in,
   input feat_cmd_unlock_in,
   output [7:0] data_out,
   output cheat_hit,
   output snescmd_unlock,
-  output map_unlock
+  output map_unlock,
+  output ss_freeze,   // savestate handler: freeze the context shadow (ctx.v)
+  output ss_overlay   // map C0-FF linearly (savestate handler, USB exe)
 );
 
 wire snescmd_wr_strobe = snescmd_enable & SNES_wr_strobe;
+
+// savestate handler registers in BRAM, written while unlocked:
+// $2BF5 SS_CTRL: bit 0 freeze the shadow, bit 1 map C0-FF; any write clears
+//       the savestate trigger
+// $2BF6 SS_EXITVEC: leave the hook through the NMI (0) or IRQ (1) vector
+wire ss_ctrl_wr = snescmd_unlock & snescmd_wr_strobe & (SNES_ADDR[10:0] == 11'h3f5);
+wire ss_exitvec_wr = snescmd_unlock & snescmd_wr_strobe & (SNES_ADDR[10:0] == 11'h3f6);
+// hook exit: the hook writes $2BFD, then jumps through the exit vector
+wire hook_exit_wr = snescmd_unlock & snescmd_wr_strobe & (SNES_ADDR[10:0] == 11'h3fd);
 
 reg feat_cmd_unlock; always @(posedge clk) feat_cmd_unlock <= feat_cmd_unlock_in;
 reg cheat_enable = 0;
@@ -299,6 +310,10 @@ always @(posedge clk) begin
       locked_in_vector_address <= SNES_ADDR;
     end
   end
+  // savestate handler: release the unlock on the fetch of the exit vector
+  if(ss_exitvec_wr) begin
+    locked_in_vector_address <= SNES_DATA[0] ? 24'h00ffee : 24'h00ffea;
+  end
   // Release vector injection when both vector addresses have been read
   if(SNES_rd_end_strobe) begin
     if(|vector_unlock_r & cpu_reading_same_vector) begin
@@ -333,25 +348,9 @@ always @(posedge clk) begin
 end
 
 reg snescmd_unlock_disable_strobe = 1'b0;
-reg [6:0] snescmd_unlock_disable_countdown = 0;
 reg snescmd_unlock_disable = 0;
 
-// force savestate handler entry until savestate handler returns on its own
-// (in-game hook must keep jumping to savestate handler until its logic has finished)
-reg savestate_force_entry_enable_strobe = 0;
-reg savestate_force_entry_disable_strobe = 0;
-reg savestate_force_entry = 0;
-
 always @(posedge clk) begin
-  if(savestate_force_entry_enable_strobe) begin
-    savestate_force_entry <= 1'b1;
-  end else if(savestate_force_entry_disable_strobe) begin
-    savestate_force_entry <= 1'b0;
-  end
-end
-
-always @(posedge clk) begin
-  savestate_force_entry_disable_strobe <= 0;
   if(SNES_reset_strobe) begin
     snescmd_unlock_r <= 0;
     snescmd_unlock_disable <= 0;
@@ -415,10 +414,11 @@ always @(posedge clk) begin
       if(rst_match_bits[1] & |reset_unlock_r) begin
         snescmd_unlock_r <= 1;
       end
-      // Savestate handler entry becomes sticky
-      if(branch1_enable & savestate_enable & |pad_data) begin
-        savestate_force_entry_enable_strobe <= 1;
-      end
+    end
+    // savestate handler: resume through another vector than the one it
+    // was entered from
+    if(ss_exitvec_wr) begin
+      return_vector <= SNES_DATA[0] ? 8'hee : 8'hea;
     end
 
 /// TODO unlock disable on hook exit needs rework, there are potential issues:
@@ -463,7 +463,6 @@ always @(posedge clk) begin
           // the vector address -> we can safely unmap the SNESCMD area now.
           snescmd_unlock_r <= 0;
           snescmd_unlock_disable <= 0;
-          savestate_force_entry_disable_strobe <= 1;
         end
       end
     end
@@ -472,10 +471,8 @@ end
 
 
 // Only clock the usage timeout when outside of in-game hook
-// to prevent nested IRQs from jumping to game
-// (otherwise FPGA might disable hook patching while still inside hook
-//  which hurts the current save state handler implementation since it
-//  uses IRQ inside IRQ / NMI inside NMI to synchronize with the time of entry)
+// (the savestate handler runs with NMI and IRQ off, possibly for a long time;
+//  counting meanwhile would see neither and switch an IRQ-hooked game to NMI)
 always @(posedge clk) begin
   if (~snescmd_unlock) begin
     usage_count <= usage_count - 1;
@@ -580,6 +577,88 @@ always @(posedge clk) begin
   end
 end
 
+// SAVESTATE HOTKEYS
+// =================
+//
+// The hook goes to the savestate handler only while ss_trigger is set.
+// A hotkey sets it when pad_data matches it exactly at three hook exits in
+// a row (the $2BFD write, the one point where pad_data is final on every
+// path through the hook); it fires once per press. The MCU sets it with
+// cheat program word 7 bit 7 (bit 15 clears it), the handler's first write
+// to SS_CTRL clears it.
+// Hotkeys (0 = off), cheat program words 8 and 9:
+// save, load, menu: exact match
+// slot: exact match without the D-pad, plus exactly one direction
+reg [15:0] ss_save_combo = 0;
+reg [15:0] ss_load_combo = 0;
+reg [15:0] ss_slot_combo = 0;
+reg [15:0] ss_menu_combo = 0;
+reg [15:0] ss_last_pad = 0;
+reg [1:0] ss_stable_cnt = 0;
+reg ss_trigger = 0;
+reg ss_freeze_r = 0;
+reg ss_map_r = 0;
+
+assign ss_freeze = ss_freeze_r;
+assign ss_overlay = ss_map_r | exe_unlock_r;
+
+always @(posedge clk) begin
+  if(pgm_we) begin
+    if(pgm_idx == 8) {ss_load_combo, ss_save_combo} <= pgm_in;
+    if(pgm_idx == 9) {ss_menu_combo, ss_slot_combo} <= pgm_in;
+  end
+end
+
+wire [3:0] ss_dpad = pad_data[11:8];
+wire ss_dpad_one = (ss_dpad == 4'b0001) | (ss_dpad == 4'b0010)
+                 | (ss_dpad == 4'b0100) | (ss_dpad == 4'b1000);
+wire ss_combo_match = (|ss_save_combo & (pad_data == ss_save_combo))
+                    | (|ss_load_combo & (pad_data == ss_load_combo))
+                    | (|ss_menu_combo & (pad_data == ss_menu_combo))
+                    | (|ss_slot_combo & ((pad_data & 16'hf0ff) == ss_slot_combo) & ss_dpad_one);
+// third hook exit in a row with the same pad_data
+wire ss_fire = hook_exit_wr & savestate_enable & ss_combo_match
+             & (pad_data == ss_last_pad) & (ss_stable_cnt == 2'd2);
+
+always @(posedge clk) begin
+  if(SNES_reset_strobe) begin
+    ss_last_pad <= 0;
+    ss_stable_cnt <= 0;
+  end else if(hook_exit_wr) begin
+    if(pad_data != ss_last_pad) begin
+      ss_last_pad <= pad_data;
+      ss_stable_cnt <= 2'd1;
+    end else if(ss_stable_cnt != 2'd3) begin
+      ss_stable_cnt <= ss_stable_cnt + 1;
+    end
+  end
+end
+
+wire ss_pgm_flags = pgm_we & (pgm_idx == 7);
+
+always @(posedge clk) begin
+  if(SNES_reset_strobe | ~savestate_enable) begin
+    ss_trigger <= 0;
+  end else if(ss_pgm_flags & pgm_in[7]) begin
+    ss_trigger <= 1;
+  end else if(ss_ctrl_wr | (ss_pgm_flags & pgm_in[15])) begin
+    ss_trigger <= 0;
+  end else if(ss_fire) begin
+    ss_trigger <= 1;
+  end
+end
+
+// freeze and overlay exist only inside the hook
+always @(posedge clk) begin
+  if(~snescmd_unlock) begin
+    ss_freeze_r <= 0;
+    ss_map_r <= 0;
+  end else if(ss_ctrl_wr) begin
+    ss_freeze_r <= SNES_DATA[0];
+    ss_map_r <= SNES_DATA[1];
+  end
+end
+
 always @* begin
   case(pad_data)
     16'h3030: nmicmd = 8'h80;
@@ -601,7 +680,7 @@ always @* begin
         if(branch_wram) begin
           branch1_offset = 8'h3a; // nmi_patches
         end else begin
-          if(savestate_enable & (savestate_force_entry | |pad_data)) begin
+          if(ss_trigger) begin
             branch1_offset = 8'h3f; // nmi_savestate
           end else begin
             branch1_offset = 8'h43; // nmi_exit
@@ -612,11 +691,14 @@ always @* begin
       if(pad_latch) begin
       // game is in progress of manual controller polling (4016)
       // -> do nothing to avoid disturbing the bit shift count
-      // no known buttons -> no point in calling savestate handler
         if(branch_wram) begin
           branch1_offset = 8'h3a; // nmi_patches
         end else begin
-          branch1_offset = 8'h43; // nmi_exit
+          if(ss_trigger) begin
+            branch1_offset = 8'h3f; // nmi_savestate
+          end else begin
+            branch1_offset = 8'h43; // nmi_exit
+          end
         end
       end else begin
         branch1_offset = 8'h00;   // continue with MJR
@@ -626,7 +708,7 @@ always @* begin
     if(branch_wram) begin
       branch1_offset = 8'h3a;     // nmi_patches
     end else begin
-      if(savestate_enable & |pad_data) begin
+      if(ss_trigger) begin
         branch1_offset = 8'h3f;   // nmi_savestate
       end else begin
         branch1_offset = 8'h43;   // nmi_exit
@@ -641,7 +723,7 @@ always @* begin
   end else if(branch_wram) begin
     branch2_offset = 8'h00;       // nmi_patches
   end else begin
-    if(savestate_enable) begin
+    if(ss_trigger) begin
       branch2_offset = 8'h05;     // nmi_savestate
     end else begin
       branch2_offset = 8'h09;     // nmi_exit
@@ -650,7 +732,7 @@ always @* begin
 end
 
 always @* begin
-  if(savestate_enable) begin
+  if(ss_trigger) begin
     branch3_offset = 8'h00;       // nmi_savestate
   end else begin
     branch3_offset = 8'h04;       // nmi_exit

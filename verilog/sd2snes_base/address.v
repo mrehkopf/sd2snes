@@ -40,6 +40,7 @@ module address(
   input  map_Fx_rd_unlock,
   input  map_Fx_wr_unlock,
   input  snescmd_unlock,
+  input  ss_overlay,
   output msu_enable,
   output dma_enable,
   output srtc_enable,
@@ -133,7 +134,7 @@ assign IS_SAVERAM = IS_SAVERAM_r;
 // map_unlock: F0-FF
 // map_Ex: E0-EF
 // map_Fx: F0-FF
-// snescmd_unlock: C0-FF
+// ss_overlay: C0-FF (savestate handler with HDMA off, USB exe)
 assign IS_PATCH = ( (map_unlock 
                      | (map_Fx_rd_unlock & SNES_WRITE_early)
                      | (map_Fx_wr_unlock & ~SNES_WRITE_early)
@@ -143,7 +144,7 @@ assign IS_PATCH = ( (map_unlock
                     |(map_Ex_wr_unlock & ~SNES_WRITE_early)
                     ) & ({SNES_ADDR[23:20]} == 4'hE)
                   )
-                | (snescmd_unlock & &SNES_ADDR[23:22]); // full access to C0-FF
+                | (ss_overlay & &SNES_ADDR[23:22]); // full access to C0-FF
 
 /* BS-X has 4 MBits of extra RAM that can be mapped to various places */
 // LoROM: A23 = r03/r04  A22 = r06  A21 = r05  A20 = 0    A19 = d/c

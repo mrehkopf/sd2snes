@@ -38,6 +38,7 @@ module ctx(
   input BUS_RDY,
 
   input snescmd_unlock,
+  input freeze,             // savestate handler: keep the shadow as it is
 
   output [23:0] ROM_ADDR,   // Address to request from SRAM0
   output [15:0] ROM_DATA,    // Data to write to SRAM0
@@ -561,7 +562,9 @@ initial WORD = 0;
 wire [7:0] DATA_SINGLE_IN = IS_CPUREG_READ ? r421x[SNES_ADDR[3:0]] : IS_APU_RAM_r ? r214x[1] : SNES_DATA_IN[7:0];
 
 always @(posedge clkin) begin
-  if (IS_WRITE) begin
+  // frozen: the address trackers above keep following the hardware, only
+  // the shadow memory stays as it was
+  if (IS_WRITE & ~freeze) begin
 	  // this is only asserted once as the main code flops it
     REQ <= 1;
     ADDR[23:0] <= SRAM_SNES_ADDR[23:0];

@@ -287,7 +287,7 @@ always @(posedge clk) begin
       8'hd3: begin
         case (spi_byte_cnt)
           32'h2:
-            cheat_pgm_idx_out <= param_data[2:0];
+            cheat_pgm_idx_out <= param_data[3:0];
           32'h3:
             cheat_pgm_data_out[31:24] <= param_data;
           32'h4:
