@@ -173,6 +173,8 @@ ss_entry:
   .as
   lda #SS_CTRL_FREEZE
   sta @l SS_CTRL                ; freeze the shadow, clear the trigger
+  lda #$80
+  sta @l $002100                ; forced blank before HDMA stops (not in the frozen shadow)
   lda #$00
   sta @l $00420c                ; HDMA off before the overlay is mapped
   lda #SS_CTRL_FREEZE | SS_CTRL_MAP

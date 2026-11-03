@@ -4,10 +4,16 @@
 ;
 ; The FPGA sends the in-game hook (nmihook.asm) here only after a savestate
 ; hotkey fired or the MCU raised a request (cheat.v). ss_entry has frozen the
-; context shadow, switched HDMA off and mapped the C0-FF overlay, so this code
-; runs from the menu ROM and reaches the shadow, the state buffer and the
-; handler variables. It leaves through ss_exit, which undoes that. NMI stays
-; off ($4200) and I stays set while it runs, so nothing nests.
+; context shadow, blanked the screen, switched HDMA off and mapped the C0-FF
+; overlay, so this code runs from the menu ROM and reaches the shadow, the
+; state buffer and the handler variables. It leaves through ss_exit, which
+; undoes that. NMI stays off ($4200) and I stays set while it runs, so nothing
+; nests.
+;
+; The blank lasts until the handler exits and is the player's sign that a save
+; or load happened: it costs no time, as the game stands still for the copies
+; anyway, and the picture would be wrong without HDMA. A refused request takes
+; the quick way out, within the vblank after an NMI entry, so nothing shows.
 ;
 ; Save: the FPGA copier copies the frozen shadow and the register block to
 ; the state buffer; the MCU then writes the buffer to the slot file.
@@ -250,12 +256,10 @@ do_load:
   bne +
   lda @l SS_RB_MARK
   sta @l SS_RB_ENTRY
-+ lda #$80
-  sta $2100                     ; forced blank
 
 ; DMA channel 0: the shadow into WRAM, VRAM, CGRAM and OAM. This overwrites
 ; the stack; nothing on it is needed any more.
-  ldx #$8000                    ; A to B, $2180 (WRAM data)
++ ldx #$8000                    ; A to B, $2180 (WRAM data)
   stx $4300
   ldx #$0000
   stx $4302
@@ -433,7 +437,7 @@ quick:
   sta $4200
 
 exit:
-  lda @l SS_RB_PPU              ; $2100
+  lda @l SS_RB_PPU              ; $2100: ends the blank from ss_entry
   sta $2100
   rep #$20
   .al
