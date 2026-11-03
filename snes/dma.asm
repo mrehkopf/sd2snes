@@ -1,5 +1,5 @@
 NMITIMEN        = $b1           ; VBlank NMI, H/V timer IRQ (irq_obsel), auto joypad read
-HDMA_CHANNELS   = %01111011     ; channels 0, 1, 3-6 (setup_hdma)
+HDMA_CHANNELS   = %01111111     ; channels 0-6 (setup_hdma)
 OBSEL_HTIME     = 16            ; the dot where irq_obsel's timer fires
 OBSEL_VBLANK    = 225           ; VTIME of the chain's first entry (VBlank)
 
@@ -42,6 +42,15 @@ setup_hdma:
   ldy #hdma_grad
   sty $4312
   sta $4314
+
+  lda #$01      ;A to B; direct; 1x two reg
+  sta $4320     ;ch. 2 for sprites from a line on
+  lda #$2c      ;212c + 212d = main, sub screen
+  sta $4321
+  lda #`wram(hdma_objmask)
+  ldy #hdma_objmask
+  sty $4322
+  sta $4324
 
   lda #$00      ;A to B; direct; 1x single reg
   sta $4330     ;ch. 3 for mode switch

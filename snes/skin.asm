@@ -32,6 +32,24 @@ FONT_BORDER     = 25            ; window_sh
 OAMT_MAX_TILES  = (FONT_BASE - OBJ_TILE_BASE) / 16 - OBJ_FIRST_TILE
 OAMT_MAX_SPRITES = 96           ; the menu keeps sprites 96-127 for itself
 
+; scrolling background (SCRL chunk): sprites of 32x32 pixels
+SBG_FIRST       = 0             ; first OAM entry: the sprites of the skin come
+                                ; after the background, so the PPU fetches their
+                                ; tiles first (from the highest entry down)
+SBG_COLS        = 9             ; a row across the screen, scrolled
+SBG_ROWS        = 8             ; the screen from the top, scrolled
+SBG_SPRITES     = SBG_COLS * SBG_ROWS
+SBG_OAM_SIZE    = SBG_SPRITES * 4
+SBG_HIGH_SIZE   = SBG_SPRITES / 4
+SBG_MAP_ROWS    = 8             ; rows of the map, a power of two
+SBG_MAP_COLS    = 8             ; blocks per row, a power of two
+SBG_MAP_SIZE    = SBG_MAP_ROWS * SBG_MAP_COLS * 2
+SBG_PARAMS_SIZE = 6 + SBG_MAP_ROWS ; first line, 0, speeds, pages (sbg_params)
+SCRL_SIZE       = SBG_PARAMS_SIZE + SBG_MAP_SIZE
+SBG_PARKED      = 224 << 8      ; X and Y of an OAM entry below the screen
+        .cerror SBG_FIRST % 4 != 0, "the high table bits of the background must start on a byte"
+        .cerror SBG_FIRST + SBG_SPRITES > OAMT_MAX_SPRITES, "the background must leave the menu's sprites alone"
+
 ; header of a chunk of the default skin; the payload ends at "chunk_end"
 ; in the block of the chunk
 skin_chunk .segment id
@@ -211,8 +229,9 @@ obsel_step .segment
 ; The timer fires early in the line before a change, so OBSEL changes during
 ; the active display, while the PPU fetches no sprite tiles (it does in
 ; HBlank). Runs from low WRAM (irqcode, see rom.asm): it needs nothing from
-; the cart but the vector. Uses no direct page and neither the CPU multiplier
-; nor the divider, as it can interrupt anything.
+; the cart but the vector, unless a scrolling background has moved
+; (sbg_compute). Uses no direct page and neither the CPU multiplier nor the
+; divider, as it can interrupt anything.
 .section irqcode
 irq_obsel:
   rep #$30
@@ -226,6 +245,13 @@ irq_obsel:
   bit #$0080
   beq +
   .obsel_step
+  lda sbg_pending
+  beq +
+  lda $4211                     ; bit 15: $4212 bit 7, VBlank: not yet, the NMI
+  bmi +                         ; must end before VBlank does (waitblank)
+  stz sbg_pending
+  cli                           ; the next steps of the chain may come
+  jsl sbg_compute
 + plb
   ply
   plx
@@ -427,10 +453,16 @@ clear_oam:
 ; NMI must be off and the screen in forced blank
 apply_skin:
   php
+  rep #$30
+  .al
+  .xl
+  lda #$0000                    ; no scrolling background unless a skin has one
+  sta @l wram(sbg_on)
+  sta @l wram(sbg_ready)
+  sta @l wram(sbg_pending)
+  sta @l wram(sbg_params)
   sep #$20
   .as
-  rep #$10
-  .xl
   lda #`default_skin
   .param pha
   .param pea, <>default_skin
@@ -450,6 +482,7 @@ apply_skin:
   .param pha
   .call set_bar_color
   .unparam set_bar_color
+  jsr sbg_start
   plp
   rts
 
@@ -576,6 +609,8 @@ chunk_types:
   .word <>crsr
   .text "OAMT"
   .word <>oamt
+  .text "SCRL"
+  .word <>scrl
   .word 0
 
 ; The handlers run in the frame of walk_skin with A, X and Y 16-bit; they
@@ -752,6 +787,11 @@ oamt:
   cmp #OAMT_MAX_SPRITES+1
   .jcs oamt_out
   sta Frame.sprites
+  ldx sbg_on                    ; with a background: only what it leaves
+  beq +
+  cmp #OAMT_MAX_SPRITES-SBG_SPRITES+1
+  .jcs oamt_out
++
   asl                           ; size: OAMT_HEAD_SIZE + 4 * sprites
   asl                           ;  + (sprites + 3) / 4 + 32 * tiles
   sta Frame.size
@@ -791,12 +831,15 @@ oamt:
   adc #OAMT_HEAD_SIZE
   sta Frame.src
   lda Frame.sprites
-  beq +
+  .jeq oamt_tiles
   asl
   asl
   sta Frame.size
-  ldx #$0000
-  stx $2102
+  ldx #$0000                    ; (with a background: after its sprites)
+  lda sbg_on
+  beq +
+  ldx #SBG_FIRST*2+SBG_SPRITES*2
++ stx $2102
   .DMA7 #$00, Frame.size, Frame.ptr+2, Frame.src, #$04
   .al                           ; (.DMA7 restores P)
   lda Frame.src                 ; OAM high table
@@ -810,7 +853,10 @@ oamt:
   lsr
   sta Frame.size
   ldx #$0100
-  stx $2102
+  lda sbg_on
+  beq +
+  ldx #$0100+(SBG_FIRST+SBG_SPRITES)/8
++ stx $2102
   .DMA7 #$00, Frame.size, Frame.ptr+2, Frame.src, #$04
   .al                           ; (.DMA7 restores P)
   lda Frame.src
@@ -818,7 +864,8 @@ oamt:
   adc Frame.size
   sta Frame.src                 ; tiles
 ; tiles
-+ ldx #OBJ_TILE_BASE+OBJ_FIRST_TILE*16
+oamt_tiles:
+  ldx #OBJ_TILE_BASE+OBJ_FIRST_TILE*16
   stx $2116
   .DMA7 #$09, #OAMT_MAX_TILES*32, #`zero, #<>zero, #$18
   .al                           ; (.DMA7 restores P)
@@ -833,6 +880,329 @@ oamt:
   .DMA7 #$01, Frame.size, Frame.ptr+2, Frame.src, #$18
 oamt_out:
   rts
+
+; scrolling background: first line, 0, speeds, pages, map (the map goes to
+; WRAM with each row twice, so that sbg_compute needs no wrap-around in a row)
+scrl:
+  .al
+  .xl
+  lda Frame.len
+  cmp #SCRL_SIZE
+  bne scrl_out
+  lda [Frame.ptr]               ; first line, 0
+  cmp #128                      ; (the line count of an HDMA table entry)
+  bcs scrl_out
+  ldy #SBG_PARAMS_SIZE-2
+- lda [Frame.ptr],y
+  sta sbg_params,y
+  dey
+  dey
+  bpl -
+  ldy #SBG_PARAMS_SIZE
+  ldx #$0000
+- lda [Frame.ptr],y
+  sta sbg_map,x
+  sta sbg_map+SBG_MAP_COLS*2,x
+  iny
+  iny
+  inx
+  inx
+  txa
+  bit #SBG_MAP_COLS*2-1
+  bne +
+  clc                           ; the next row, after the copy
+  adc #SBG_MAP_COLS*2
+  tax
++ cpy #SCRL_SIZE
+  bne -
+  stz sbg_x
+  stz sbg_y
+  lda #$0001
+  sta sbg_on
+scrl_out:
+  rts
+.endblock
+
+; ---------------------------------------------------------------------------
+; scrolling background: sbg_compute fills sbg_oam from the scroll position
+; during the active display, the NMI uploads it. The NMI can't compute it
+; itself: that takes about 25 lines, and it must end before VBlank does.
+;
+; NMI: if sbg_ready, sbg_upload; at the end sbg_advance moves on and sets
+;      sbg_pending
+; IRQ: on the first step of the sprite page chain after VBlank, with
+;      sbg_pending, sbg_compute, which sets sbg_ready when it is done
+
+; OAM high table bits of the background: all sprites large, column 0 left of
+; the screen (x8) or not
+sbg_high_byte .function x8, i
+  .endfunction $aa | (x8 ? (((i - SBG_FIRST) % SBG_COLS == 0 ? $01 : 0) | ((i + 1 - SBG_FIRST) % SBG_COLS == 0 ? $04 : 0) | ((i + 2 - SBG_FIRST) % SBG_COLS == 0 ? $10 : 0) | ((i + 3 - SBG_FIRST) % SBG_COLS == 0 ? $40 : 0)) : 0)
+
+sbg_high0:
+  .for i := SBG_FIRST, i < SBG_FIRST + SBG_SPRITES, i += 4
+    .byte sbg_high_byte(false, i)
+  .endfor
+sbg_high1:
+  .for i := SBG_FIRST, i < SBG_FIRST + SBG_SPRITES, i += 4
+    .byte sbg_high_byte(true, i)
+  .endfor
+
+; after the chunks of a skin: the table of HDMA channel 2 (no sprites above
+; the first line of the background) and, with a background, its first image.
+; NMI and IRQ must be off and the screen in forced blank.
+sbg_start .block
+  .as
+  .xl
+  phb
+  lda #$00
+  pha
+  plb
+  lda sbg_top                   ; the lines above the background: no sprites
+  ldy #$0303                    ; BG1+BG2 on the main and sub screen
+  bne +
+  lda #$01                      ; (none: a line with sprites instead)
+  ldy #$1313                    ; BG1+BG2+OBJ
++ sta hdma_objmask
+  sty hdma_objmask+1
+  ldy #$1301                    ; 1 line, then the sprites stay on
+  sty hdma_objmask+3
+  ldy #$0013                    ; (and the end of the table)
+  sty hdma_objmask+5
+  lda sbg_on
+  beq +
+  rep #$20
+  .al
+  jsl sbg_compute
+  stz sbg_ready
+  sep #$20
+  .as
+  jsr sbg_upload
++ plb
+  rts
+.endblock
+
+; upload the sprites and rewrite the sprite page chain: entry 0, with the page
+; of the first sprite row, then an entry for the second row, then entries where
+; the page changes. In the NMI this can't get in the way of irq_obsel: interrupts
+; are off, and the chain is waiting at entry 0 for its step in VBlank.
+; A 8-bit, X and Y 16-bit, DB = 0; keeps the sizes
+sbg_upload .block
+  .as
+  .xl
+  ldx #SBG_FIRST*2
+  stx $2102
+  .DMA7 #$00, #SBG_OAM_SIZE, #`wram(sbg_oam), #sbg_oam, #$04
+  ldx #$0100 + SBG_FIRST/8
+  stx $2102
+  .DMA7 #$00, #SBG_HIGH_SIZE, #`sbg_high0, sbg_high, #$04
+  rep #$30
+  .al
+  .xl
+  ldy #$0000                    ; the entry
+  ldx sbg_row0_m                ; the map row
+  jsr page
+  sta obsel_chain,y
+  lda #$ffff                    ; (the second row always gets an entry: the IRQ
+  sta sbg_cur                   ; of sbg_compute)
+  lda sbg_row0_y
+next:
+  clc
+  adc #32
+  sta sbg_chainline
+  cmp #GRAD_LINES
+  bcs done
+  inx
+  txa
+  and #SBG_MAP_ROWS-1
+  tax
+  jsr page
+  cmp sbg_cur
+  beq same
+  sta sbg_cur
+  sta obsel_chain+size(ObselEntry),y ; (also writes vtime, set when it is linked)
+  lda sbg_chainline
+  sta obsel_chain+ObselEntry.vtime,y
+  tya
+  clc
+  adc #obsel_chain+size(ObselEntry)
+  sta obsel_chain+ObselEntry.next,y
+  tya
+  clc
+  adc #size(ObselEntry)
+  tay
+same:
+  lda sbg_chainline
+  bra next
+done:
+  lda #OBSEL_VBLANK
+  sta obsel_chain+ObselEntry.vtime,y
+  lda #obsel_chain
+  sta obsel_chain+ObselEntry.next,y
+  sep #$20
+  .as
+  rts
+
+; A: OBSEL value of map row X
+page:
+  .al
+  .xl
+  lda sbg_pages,x
+  and #$0003
+  asl
+  asl
+  asl
+  ora #OBSEL_PAGE0
+  rts
+.endblock
+
+; the next scroll position; sbg_pending if the picture has moved
+; DB = 0, any register sizes (the NMI's screensaver code leaves X 8-bit);
+; keeps the sizes
+sbg_advance:
+  php
+  rep #$30
+  .al
+  .xl
+  lda sbg_x                     ; (moving right: the position goes down)
+  sec
+  sbc sbg_dx
+  tay
+  eor sbg_x
+  sty sbg_x
+  tax
+  lda sbg_y
+  clc
+  adc sbg_dy
+  tay
+  eor sbg_y
+  sty sbg_y
+  stx sbg_moved
+  ora sbg_moved
+  and #$ff00
+  beq +
+  sta sbg_pending
++ plp
+  .as
+  rts
+
+; fill sbg_oam from the scroll position; sets sbg_ready
+; called with JSL, A, X and Y 16-bit, DB = 0. Uses no direct page and neither
+; the CPU multiplier nor the divider, as it can interrupt anything.
+sbg_compute .block
+  .al
+  .xl
+  lda sbg_x
+  xba
+  and #$00ff
+  tax
+  lsr                           ; (x / 32) * 2: the first block of a row
+  lsr
+  lsr
+  lsr
+  and #SBG_MAP_COLS*2-2
+  sta sbg_col0
+  txa
+  and #31
+  beq +
+  eor #$ffff                    ; X of column 0, left of the screen
+  inc a
++ tax
+  xba                           ; (in the high byte, where it wraps around)
+  and #$ff00
+  sta sbg_xstart
+  ldy #<>sbg_high0
+  txa
+  beq +
+  ldy #<>sbg_high1
++ sty sbg_high
+  lda sbg_y
+  xba
+  and #$00ff
+  tax
+  lsr                           ; the map row
+  lsr
+  lsr
+  lsr
+  lsr
+  sta sbg_row0_m
+  .rept 5
+  asl
+  .endrept
+  sta sbg_maprow
+  txa
+  and #31
+  eor #$ffff
+  sec
+  adc sbg_params                ; first line - y (low byte: first line, high: 0)
+  sta sbg_row0_y
+  sta sbg_line
+  ldx #$0000
+  lda #SBG_ROWS
+  sta sbg_rows
+row:
+  lda sbg_line
+  bmi +                         ; the first row, above the screen: wraps around
+  cmp #GRAD_LINES
+  bcs below
++ and #$00ff
+  ora sbg_xstart
+  sta sbg_word
+  lda sbg_maprow
+  ora sbg_col0
+  tay
+  lda #SBG_COLS
+  sta sbg_count
+col:
+  lda sbg_map,y
+  beq none
+  sta sbg_oam+2,x
+  lda sbg_word
+  xba
+  bra +
+none:
+  lda #SBG_PARKED
++ sta sbg_oam,x
+  lda sbg_word
+  clc
+  adc #32 << 8
+  sta sbg_word
+  inx
+  inx
+  inx
+  inx
+  iny
+  iny
+  dec sbg_count
+  bne col
+  lda sbg_xstart                ; on a block boundary, column 8 is beyond the
+  bne +                         ; right edge (X = 256 would count as on-screen)
+  lda #SBG_PARKED
+  sta sbg_oam-4,x
++ lda sbg_line
+  clc
+  adc #32
+  sta sbg_line
+  lda sbg_maprow
+  clc
+  adc #SBG_MAP_COLS*4
+  and #(SBG_MAP_ROWS*SBG_MAP_COLS*4-1) & ~(SBG_MAP_COLS*4-1)
+  sta sbg_maprow
+  dec sbg_rows
+  bne row
+  bra done
+below:
+  lda #SBG_PARKED
+- sta sbg_oam,x
+  inx
+  inx
+  inx
+  inx
+  cpx #SBG_OAM_SIZE
+  bcc -
+done:
+  lda #$0001
+  sta sbg_ready
+  rtl
 .endblock
 
 ; ---------------------------------------------------------------------------

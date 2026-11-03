@@ -100,6 +100,34 @@ obsel_next:     .word 0       ; the entry of obsel_chain irq_obsel writes next
 obsel_chain:    .fill OBSEL_CHAIN_SIZE ; ObselEntry records, see build_obsel
 irqcode_ram:    .fill IRQCODE_MAX ; irq_obsel runs here (irqcode, rom.asm)
 
+;----------scrolling background (skin.asm)
+sbg_on:         .word 0       ; the skin has a background
+sbg_ready:      .word 0       ; sbg_oam is ready for the NMI
+sbg_pending:    .word 0       ; the picture has moved: sbg_oam is out of date
+sbg_x:          .word 0       ; scroll position, 8.8 fixed point
+sbg_y:          .word 0
+sbg_high:       .word 0       ; OAM high table of sbg_oam (sbg_high0, sbg_high1)
+sbg_row0_y:     .word 0       ; line of the first sprite row of sbg_oam
+sbg_row0_m:     .word 0       ; map row of the first sprite row of sbg_oam
+sbg_col0:       .word 0       ; sbg_compute: offset of the first block in a row
+sbg_xstart:     .word 0       ; sbg_compute: X of column 0, in the high byte
+sbg_maprow:     .word 0       ; sbg_compute: offset of the map row
+sbg_word:       .word 0       ; sbg_compute: X (high byte), Y (low byte)
+sbg_count:      .word 0       ; sbg_compute: columns left
+sbg_rows:       .word 0       ; sbg_compute: rows left
+sbg_line:       .word 0       ; sbg_compute: line of the row
+sbg_chainline:  .word 0       ; sbg_upload: line of the row
+sbg_cur:        .word 0       ; sbg_upload: OBSEL value of the last chain entry
+sbg_moved:      .word 0       ; sbg_advance: bits changed in the position
+sbg_params:                   ; from the chunk (SBG_PARAMS_SIZE bytes)
+sbg_top:        .byte 0       ; first line
+                .byte 0
+sbg_dx:         .word 0       ; speed, 8.8 fixed point
+sbg_dy:         .word 0
+sbg_pages:      .fill SBG_MAP_ROWS ; sprite page per map row
+sbg_map:        .fill SBG_MAP_SIZE * 2 ; rows of OAM tile and attribute words, twice
+sbg_oam:        .fill SBG_OAM_SIZE ; OAM entries SBG_FIRST...
+
 ;----------hdma tables in WRAM (must be stable when cartridge is cut off)
 hdma_grad:      .fill HDMA_GRAD_SIZE  ; background gradient (channel 1), see build_grad
 hdma_mode:      .byte 0, 0, 0, 0, 0
@@ -123,6 +151,7 @@ hdma_bg2scroll:
   .byte 0
   .byte 0, 0
   .byte 0
+hdma_objmask:   .fill 7               ; sprites from a line on (channel 2), see sbg_start
 hdma_bar1:      .fill HDMA_BAR_SIZE   ; selection bar (channel 5), see set_bar_color
 hdma_bar2:      .fill HDMA_BAR_SIZE   ; selection bar (channel 6)
 

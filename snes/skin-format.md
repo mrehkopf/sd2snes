@@ -74,8 +74,9 @@ The menu applies the chunks in file order:
 | `GRAD` | Background gradient (per line) | 896 |
 | `CRSR` | Selection bar | 2 + 8 × height |
 | `OAMT` | Background sprites | 228 + 4 × sprites + ⌈sprites / 4⌉ + 32 × tiles |
+| `SCRL` | Scrolling background | 142 |
 
-A skin with every asset at its maximum size is about 63.7 KB, within the 64 KB limit.
+A skin with every asset at its maximum size is about 63.8 KB, within the 64 KB limit.
 
 ## Screen layout
 
@@ -287,6 +288,43 @@ tiles. Each change costs a little CPU time, so keep them to the lines where the 
 
 Limits of the SNES: at most 32 sprites and 34 sprite tiles (8 pixels wide each) on one line.
 32x32 sprites across the whole width are 8 sprites and 32 tiles per line.
+
+### `SCRL`: scrolling background
+
+A background picture that repeats and scrolls, made of 32x32 sprites. Its tiles are in the `OAMT`
+chunk; this chunk says which block of 32x32 pixels goes where, and how fast it moves.
+
+| Offset | Size | Contents |
+| --- | --- | --- |
+| 0 | 1 | First line of the background (0-127) |
+| 1 | 1 | 0 |
+| 2 | 2 | Horizontal speed: pixels per frame the picture moves to the right, signed, 8.8 fixed point |
+| 4 | 2 | Vertical speed: pixels per frame the picture moves up, signed, 8.8 fixed point |
+| 6 | 8 | Sprite page of each map row (0-2) |
+| 14 | 128 | Map: 8 rows of 8 blocks, 16 bits each |
+
+The map is 256x256 pixels and wraps around in both directions. A smaller picture simply repeats in
+the map. A map entry is the third and fourth byte of an OAM entry (see `OAMT`): tile (low 8 bits),
+attributes (tile bit 8, palette, priority, flips). The tile is the first of a 4x4 block in rows of
+16 tiles. 0 means no sprite there.
+
+- **First line:** no sprites at all show above this line, including those of `OAMT`. 56 keeps the
+  background out of the logo; with 0 it covers the whole screen and shows through the transparent
+  pixels of the logo.
+- **Sprites:** the background takes OAM entries 0-71, 9 across and up to 8 down. An `OAMT` chunk
+  after this chunk (it must come after it) can have 24 sprites, which go to entries 72-95. Where
+  both have a pixel, the background is in front of them: leave out the blocks under sprites that
+  should show.
+- **Tiles per line:** a line full of blocks takes 9 of the 32 sprites and 33 of the 34 sprite tiles.
+  The hardware fetches the tiles from the highest OAM entry down, so the sprites of `OAMT` get
+  theirs first, and on such lines the blocks on the left lose their tiles instead. Blocks left out
+  of the map leave more for the rest of the line.
+- **Pages:** the sprite page changes with the map rows as they move. An `OAMT` sprite that is to stay
+  the same must not depend on the page, so its tiles should be 64-255 if the map rows use more than
+  one page; `OAMT`'s own sprite pages are ignored. A row of the map must fit into tiles 64-255 and
+  one page, so at most 60 different blocks fit (12 + 3 × 16).
+- **Palette:** use sprite palettes 4-7 so that the selection bar lights up the background too.
+- **Priority:** 0, as for other pictures behind the text.
 
 ## Default skin
 

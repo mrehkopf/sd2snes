@@ -7,7 +7,11 @@ NMI_ROUTINE:
   lda #$00
   pha
   plb
-  lda screen_dma_disable
+  lda sbg_ready
+  beq +
+  stz sbg_ready
+  jsr sbg_upload
++ lda screen_dma_disable
   beq do_screen_dma
   jmp skip_screen_dma
 do_screen_dma:
@@ -127,6 +131,9 @@ bright_down:
   dec a
   sta cur_bright
   sta $2100
++ lda sbg_on
+  beq +
+  jsr sbg_advance
 + lda #$01
   sta isr_done
   inc fade_count
