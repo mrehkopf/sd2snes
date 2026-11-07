@@ -129,16 +129,15 @@ int savestate_parse_yaml_fix(ssfix_record_t *fix, yaml_token_t *tok) {
   }
 
   //rompatch
-  if(*pos) {
+  while(*pos == ' ') pos++;
+  if(*pos == ';') {
     pos++;
-    if(*pos == ';') {
-      dst = strtol(pos, &pos, 16);
-      if(*pos == ',') {
-        pos++;
-        uint8_t byte = strtol(pos, &pos, 16);
-        if(dst > 0){
-          sram_writebyte(byte, dst);
-        }
+    dst = strtol(pos, &pos, 16);
+    if(*pos == ',') {
+      pos++;
+      uint8_t byte = strtol(pos, &pos, 16);
+      if(dst > 0){
+        sram_writebyte(byte, dst);
       }
     }
   }
