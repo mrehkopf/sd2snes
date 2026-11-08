@@ -127,7 +127,7 @@ smartxplorer: main.ngd currentProps.stratfile hostlistfile.txt
 fpga_$(CORE).bit: main.bit
 	cp $^ $@
 
-main.ngc: main.xst main.prj $(UCF)
+main.ngc: main.xst main.prj $(UCF) $(XIL_IP) $(VSRC) $(VHSRC) $(HEADER)
 	$(call T,[mk2] fpga_$(CORE) - Synthesize)
 	rm -f $@
 	mkdir -p $(XILINX_XST_TMPDIR)
@@ -167,10 +167,14 @@ $(foreach ip,$(XIL_IP_NAMES),$(eval $(XIL_IPGEN_DIR)/$(ip).ngc: $(addprefix $(XI
 
 # ## Supplementary files required for Xilinx processes ##
 # PRJ file - basically a list of files that comprise the project
-main.prj: $(XIL_IP) $(VSRC) $(VHSRC) $(HEADER)
-	rm -f main.prj
-	for src in $(VSRC) $(XIL_IP:.ngc=.v); do echo "verilog work \"$$src\"" >> main.prj; done
-	for src in $(VHSRC); do echo vhdl work "$$src" >> main.prj; done
+# regenerated on every run but only replaced when the file list changed,
+# so that adding/removing sources in the Makefile triggers a rebuild
+# (source changes trigger synthesis via main.ngc's own prerequisites)
+main.prj: ALWAYS
+	rm -f main.prj.tmp
+	for src in $(VSRC) $(XIL_IP:.ngc=.v); do echo "verilog work \"$$src\"" >> main.prj.tmp; done
+	for src in $(VHSRC); do echo vhdl work "$$src" >> main.prj.tmp; done
+	cmp -s main.prj.tmp main.prj && rm main.prj.tmp || mv main.prj.tmp main.prj
 
 # XST file - list of command line options for the synthesis tool (xst)
 main.xst: sd2snes_$(CORE).xise main.prj
