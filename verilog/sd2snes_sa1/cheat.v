@@ -71,7 +71,7 @@ reg [4:0] irq_usage = 5'h00;
 `endif
 reg [20:0] usage_count = 21'h1fffff;
 
-reg [29:0] hook_enable_count = 0;
+reg [8:0] hook_enable_count = 0;
 reg hook_disable = 0;
 
 reg [1:0] vector_unlock_r = 0;
@@ -307,11 +307,13 @@ always @(posedge clk) begin
 end
 
 // CMD 0x85: disable hooks for 10 seconds
+// (counts usage_count wraps of 2^21 clocks: 458 of them are about the
+// 960,000,000 clocks this used to count)
 always @(posedge clk) begin
   if((snescmd_unlock & snescmd_wr_strobe & ~|SNES_ADDR[8:0] & (SNES_DATA == 8'h85))
      | (holdoff_enable & SNES_reset_strobe)) begin
-    hook_enable_count <= 30'd960000000;
-  end else if (|hook_enable_count) begin
+    hook_enable_count <= 9'd458;
+  end else if (|hook_enable_count & ~|usage_count) begin
     hook_enable_count <= hook_enable_count - 1;
   end
 end
