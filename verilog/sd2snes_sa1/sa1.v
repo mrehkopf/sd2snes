@@ -2795,9 +2795,10 @@ always @(posedge CLK) begin
         if (mmc_exe_end) begin
           exe_mmc_rd_r <= 0;
           // [3:2] catches the two JMP/JSR indirects which use PBR.  All other indirects are long (full 24b address) or use DBR.
+          // Only Y is added here and it carries into the bank, so the PBR case never sees a carry.
           add_result = {1'b0,exe_mmc_rddata[15:0]} + {1'b0,exe_add_post_r};
 
-          exe_addr_r[23:16] <= exe_dec_add_long ? (exe_mmc_rddata[23:16] + add_result[16]) : (&exe_opcode_r[3:2]) ? PBR_r : DBR_r;
+          exe_addr_r[23:16] <= (exe_dec_add_long ? exe_mmc_rddata[23:16] : (&exe_opcode_r[3:2]) ? PBR_r : DBR_r) + add_result[16];
           exe_addr_r[15:0]  <= add_result[15:0];
 
           EXE_STATE <= ST_EXE_EXECUTE;
