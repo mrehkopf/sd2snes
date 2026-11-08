@@ -137,26 +137,34 @@ wire [14:0] phasemul = (palmode ? 23520 : 1232);
 wire [19:0] phasediv = (palmode ? 709379 : 37500);
 reg [3:0] subcount = 0;
 
+// one adder, two steps: subtract phasediv on the sysclk edge (if it fits),
+// add phasemul on the next clock (sysclk edges are 4 clocks apart)
+reg phase_add = 0;
+wire [20:0] phase_sum = {1'b0, phaseacc} + (phase_add ? {6'b0, phasemul} : -{1'b0, phasediv});
+wire phase_ge = ~phase_sum[20]; // no borrow: phaseacc >= phasediv
+
 reg int_strobe = 0, comb_strobe = 0;
 
 always @(posedge clkin) begin
   int_strobe <= 0;
   comb_strobe <= 0;
+  phase_add <= 0;
   if(reset) begin
     dac_address_r <= dac_address_ext;
     phaseacc <= 0;
     subcount <= 0;
+  end else if(phase_add) begin
+    phaseacc <= phase_sum[19:0];
   end else if(sysclk_rising) begin
-    if(phaseacc >= phasediv) begin
-      phaseacc <= phaseacc - phasediv + phasemul;
+    phase_add <= 1;
+    if(phase_ge) begin
+      phaseacc <= phase_sum[19:0];
       subcount <= subcount + 1;
       int_strobe <= 1;
       if (subcount == 0) begin
         comb_strobe <= 1;
         dac_address_r <= dac_address_r + play_r;
       end
-    end else begin
-      phaseacc <= phaseacc + phasemul;
     end
   end
 end
@@ -237,9 +245,9 @@ end
 
 wire [9:0] vol_orig = volume + volume[7];
 wire [9:0] vol_3db = volume + volume[7:1] + volume[7];
-wire [9:0] vol_6db = {1'b0, volume, volume[7]} + volume[7];
-wire [9:0] vol_9db = {1'b0, volume, 1'b0} + volume + volume[7:6];
+wire [9:0] vol_6db = {vol_orig[8:0], 1'b0};
 wire [9:0] vol_12db = {volume, volume[7:6]};
+wire [9:0] vol_9db = vol_12db - volume;
 
 reg [9:0] vol_scaled;
 always @* begin
@@ -264,12 +272,11 @@ always @(posedge clkin) begin
 end
 
 // ramp volume only on sample boundaries
+wire [11:0] vol_diff = {1'b0, vol_target_reg} - {1'b0, vol_reg}; // bit 11: down
 always @(posedge clkin) begin
   if (lrck_rising) begin
-    if(vol_reg > vol_target_reg)
-      vol_reg <= vol_reg - 1;
-    else if(vol_reg < vol_target_reg)
-      vol_reg <= vol_reg + 1;
+    if(|vol_diff)
+      vol_reg <= vol_reg + {{10{vol_diff[11]}}, 1'b1};
   end
 end
 
