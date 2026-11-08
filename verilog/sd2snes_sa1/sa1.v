@@ -485,6 +485,12 @@ reg [7:0]   BRF_r[15:0]; initial for (i = 0; i < 16; i = i + 1) BRF_r[i] = 0;
 reg [7:0]   MCNT_r; initial MCNT_r = 0;
 reg [15:0]  MA_r;   initial MA_r   = 0;
 reg [15:0]  MB_r;   initial MB_r   = 0;
+reg [16:0]  dvd_r;  initial dvd_r  = 0; // MA as a divide takes it, bit 16: sign
+reg         dvd_wb_r;     initial dvd_wb_r = 0;     // dvd_r write-back pending
+reg         dvd_wb_div_r; initial dvd_wb_div_r = 0; // ... after a divide
+reg [2:0]   dvd_wb_cnt_r; initial dvd_wb_cnt_r = 0;
+reg         div_done_r;  initial div_done_r = 0;  // divider (Math, below)
+reg [15:0]  div_quo_r;   initial div_quo_r = 0;
 reg [7:0]   VBD_r;  initial VBD_r  = 0;
 reg [23:0]  VDA_r;  initial VDA_r  = 0;
 
@@ -734,6 +740,8 @@ always @(posedge CLK) begin
     MCNT_r <= 0;
     MA_r   <= 0;
     MB_r   <= 0;
+    dvd_r  <= 0;
+    dvd_wb_r <= 0;
     VBD_r  <= 0;
     //VDA_r  <= 0;
 
@@ -835,6 +843,27 @@ always @(posedge CLK) begin
     end
     else begin
       snes_writebuf_iram_r <= 0;
+    end
+
+    // A divide takes MA as a real SA-1 does: after an operation, the next
+    // divide takes the |quotient| as an unsigned value (bit 16 clear) or MR's
+    // low word after a multiply or a sum, unless MA is written first (MMIO
+    // writes below).  Multiplications and sums keep using MA itself, which
+    // games rely on.
+    if (dvd_wb_r) begin
+      if (dvd_wb_div_r) begin
+        if (div_done_r) begin
+          dvd_r <= {1'b0,div_quo_r};
+          dvd_wb_r <= 0;
+        end
+      end
+      else if (~|dvd_wb_cnt_r) begin
+        dvd_r <= {MR_r[15],MR_r[15:0]};
+        dvd_wb_r <= 0;
+      end
+      else begin
+        dvd_wb_cnt_r <= dvd_wb_cnt_r - 1;
+      end
     end
 
     // TODO: can we move the interrupt controller logic outside of the MMIO operations to reduce code size and complexity?
@@ -951,12 +980,18 @@ always @(posedge CLK) begin
         ADDR_BRF+14: BRF_r[14][7:0]      <= snes_writebuf_data_r;  // 8'h4E,
         ADDR_BRF+15: BRF_r[15][7:0]      <= snes_writebuf_data_r;  // 8'h4F,
         ADDR_MCNT  : {MCNT_r[`MCNT_ACM],MCNT_r[`MCNT_MD]} <= {snes_writebuf_data_r[`MCNT_ACM],snes_writebuf_data_r[`MCNT_MD]}; // 8'h50,
-        ADDR_MA    : MA_r[7:0]           <= snes_writebuf_data_r;  // 8'h51, // $2
-        ADDR_MA+1  : MA_r[15:8]          <= snes_writebuf_data_r;  // 8'h51, // $2
+        ADDR_MA    : begin MA_r[7:0]  <= snes_writebuf_data_r; dvd_r[7:0]  <= snes_writebuf_data_r; dvd_wb_r <= 0; end // 8'h51, // $2
+        ADDR_MA+1  : begin MA_r[15:8] <= snes_writebuf_data_r; dvd_r[16:8] <= {snes_writebuf_data_r[7],snes_writebuf_data_r}; dvd_wb_r <= 0; end // 8'h51, // $2
         ADDR_MB    : MB_r[7:0]           <= snes_writebuf_data_r;  // 8'h53, // $2
         ADDR_MB+1  : begin // 8'h53, // $2
-          if (~MCNT_r[`MCNT_ACM] & MCNT_r[`MCNT_MD]) MA_r <= 0;
+          // MB is cleared after every operation.  A divide leaves MB >> 1 in
+          // MA, as a real SA-1 does (its divisor ends up there shifted right
+          // once); the next divide's MA comes from dvd_r (above)
+          if (~MCNT_r[`MCNT_ACM] & MCNT_r[`MCNT_MD]) MA_r <= {1'b0,snes_writebuf_data_r,MB_r[7:1]};
           MB_r <= 0;
+          dvd_wb_r <= 1;
+          dvd_wb_div_r <= ~MCNT_r[`MCNT_ACM] & MCNT_r[`MCNT_MD];
+          dvd_wb_cnt_r <= 3'd7;
         end
         ADDR_VBD   : {VBD_r[`VBD_HL],VBD_r[`VBD_VB]} <= {snes_writebuf_data_r[`VBD_HL],snes_writebuf_data_r[`VBD_VB]}; // 8'h58,
         default: begin end
@@ -971,10 +1006,9 @@ end
 wire [31:0] mult_out;
 wire [15:0] divq_out;
 wire [15:0] divr_out;
-wire        div_by_zero;
 
 reg  [1:0]  math_md_r; initial math_md_r = 0;
-reg  [15:0] math_ma_r; initial math_ma_r = 0;
+reg  [16:0] math_ma_r; initial math_ma_r = 0;
 reg  [15:0] math_mb_r; initial math_mb_r = 0;
 
 reg         math_val_r;  initial math_val_r = 0;
@@ -984,37 +1018,63 @@ reg         math_init_r; initial math_init_r = 0;
 `ifdef MK2
 sa1_mult mult(
   .clk(CLK),
-  .a(math_ma_r),
+  .a(math_ma_r[15:0]),
   .b(math_mb_r),
   .p(mult_out)
-);
-
-sa1_div div(
-  .clk(CLK),
-  .dividend(math_ma_r),
-  .divisor(math_mb_r),
-  .quotient(divq_out),
-  .fractional(divr_out)
 );
 `endif
 `ifdef MK3
 sa1_mult mult(
   .clock(CLK),
-  .dataa(math_ma_r),
+  .dataa(math_ma_r[15:0]),
   .datab(math_mb_r),
   .result(mult_out)
 );
-
-sa1_div div(
-  .clock(CLK),
-  .numer(math_ma_r),
-  .denom(math_mb_r),
-  .quotient(divq_out),
-  .remain(divr_out)
-);
 `endif
 
-reg  [40:0] math_result;
+// Divider, as a real SA-1 divides: |MA| / MB unsigned in 16 restoring steps,
+// the quotient negated if MA < 0, the remainder never; MB = 0 leaves the
+// quotient $FFFF and the remainder |MA|.  The result is there 18 clocks after
+// the MB write; until then the outputs keep the previous one.  The sign
+// changes multiply by -1/+1 (on Mk.II in otherwise unused MULT18X18 blocks).
+wire        div_neg = math_ma_r[16];
+(* mult_style = "block" *) reg signed [35:0] div_absa_r = 0; // |MA|
+(* mult_style = "block" *) reg signed [35:0] div_q_r = 0;
+reg         div_busy_r = 0;
+reg  [3:0]  div_cnt_r = 0;
+reg  [15:0] div_rem_r = 0;
+reg  [15:0] div_r_r = 0;
+// shifted remainder - MB; bit 17 set: doesn't fit
+wire [16:0] div_rs = {div_rem_r, div_absa_r[div_cnt_r]};
+wire [17:0] div_trial = {1'b0, div_rs} - {2'b00, math_mb_r};
+
+always @(posedge CLK) begin
+  div_absa_r <= $signed({math_ma_r[16], math_ma_r}) * $signed({{17{div_neg}}, 1'b1});
+  div_done_r <= 0;
+  if (math_val_r) begin
+    div_busy_r <= 1;
+    div_cnt_r <= 4'd15;
+    div_rem_r <= 0;
+  end
+  else if (div_busy_r) begin
+    div_rem_r <= div_trial[17] ? div_rs[15:0] : div_trial[15:0];
+    div_quo_r <= {div_quo_r[14:0], ~div_trial[17]};
+    div_cnt_r <= div_cnt_r - 1;
+    if (~|div_cnt_r) begin
+      div_busy_r <= 0;
+      div_done_r <= 1;
+    end
+  end
+  if (div_done_r) begin
+    div_q_r <= $signed({2'b00, div_quo_r}) * $signed({{17{div_neg}}, 1'b1});
+    div_r_r <= div_rem_r;
+  end
+end
+
+assign divq_out = div_q_r[15:0];
+assign divr_out = div_r_r;
+
+reg  [39:0] math_result;
 
 always @(posedge CLK) begin
   if (RST) begin
@@ -1035,7 +1095,7 @@ always @(posedge CLK) begin
         if (~math_val_r) begin
           // flop all inputs
           math_md_r <= MCNT_r[1:0];
-          math_ma_r <= MA_r;
+          math_ma_r <= (~MCNT_r[`MCNT_ACM] & MCNT_r[`MCNT_MD]) ? dvd_r : {MA_r[15],MA_r};
           math_mb_r <= {snes_writebuf_data_r,MB_r[7:0]};
 
           math_val_r <= 1;
@@ -1056,22 +1116,26 @@ always @(posedge CLK) begin
       math_init_r <= 0;
     end
 
+    // switching to the sum (MCNT write with ACM set) clears MR and OF
     if      (math_init_r) begin
       MR_r <= 0;
+      OF_r <= 0;
     end
     // if we switch to ACM we need to avoid other math immediately
     else if (MCNT_r[`MCNT_ACM]) begin
       if (math_acm_r) begin
-        math_result[40:0] = {1'b0,MR_r} + {9'h00,mult_out};
-        MR_r <= math_result[39:0];
-        // set overflow
-        OF_r <= math_result[40];
+        // the product is signed; OF (bit 7) is signed overflow of the 40-bit
+        // sum and stays set until the next ACM write (a real SA-1 doesn't set
+        // it when a negative sum turns positive)
+        math_result = MR_r + {{8{mult_out[31]}},mult_out};
+        MR_r <= math_result;
+        if (~(MR_r[39] ^ mult_out[31]) & (MR_r[39] ^ math_result[39])) OF_r <= 8'h80;
       end
     end
     // otherwise continue performing operation based on flopped MCNT
     else if (math_md_r[`MCNT_MD]) begin
       MR_r[39:32] <= 0;
-      MR_r[31:0] <= |math_mb_r ? {divr_out,divq_out} : 0;
+      MR_r[31:0] <= {divr_out,divq_out};
     end
     else begin
       MR_r[39:32] <= 0;
