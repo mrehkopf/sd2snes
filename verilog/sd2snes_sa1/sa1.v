@@ -2567,12 +2567,14 @@ always @(posedge CLK) begin
   else begin
     case (EXE_STATE)
       ST_EXE_IDLE: begin
+        // STP (exe_active_r clear) stops the SA-1 until the SNES resets it
         if (CCNT_r[`CCNT_SA1_RESB]) begin
           {PBR_r,PC_r} <= {8'h00,CRV_r};
           exe_fetch_addr_r <= {8'h00,CRV_r};
+          exe_active_r <= 1;
         end
 
-        if (~(CCNT_r[`CCNT_SA1_RESB] | CCNT_r[`CCNT_SA1_RDYB]) & sa1_clock_en) begin
+        if (exe_active_r & ~(CCNT_r[`CCNT_SA1_RESB] | CCNT_r[`CCNT_SA1_RDYB]) & sa1_clock_en) begin
           exe_fetch_size_r <= 0;
           exe_mmc_byte_total_r <= 1;
           exe_data_word_r <= 0;
@@ -2580,8 +2582,6 @@ always @(posedge CLK) begin
           exe_mmc_dpe_r <= 0;
 
           exe_opsize_r <= 0;
-
-          exe_active_r <= 1;
 
           EXE_STATE <= ST_EXE_FETCH;
         end
