@@ -989,6 +989,12 @@ parameter RAM_CYCLE_LEN = 4'd5;
 reg [8:0] RAM_STATE; initial RAM_STATE = ST_RAM_IDLE;
 reg [3:0] ST_RAM_DELAYr;
 
+// The access state switches the address mux, so a write's WE# comes a clock later,
+// when the address has settled.  The data comes with WE#: RAM_OE is always low, so
+// the SRAM drives the bus until WE# falls.
+reg RAM_WR_SETUPr; initial RAM_WR_SETUPr = 0;
+always @(posedge CLK2) RAM_WR_SETUPr <= |(RAM_STATE & (ST_RAM_MCU_WR_ADDR | ST_RAM_GSU_WR_ADDR));
+
 wire ram_free_slot = SNES_cycle_end | ram_free_strobe;
 
 // Provide full bandwidth if snes is not accessing the bus.
@@ -1006,10 +1012,10 @@ reg [18:0] RAM_ADDRr;
 reg RQ_RAM_MCU_RDYr;
 initial RQ_RAM_MCU_RDYr = 1'b1;
 
-wire MCU_RAM_WE_HIT = |(RAM_STATE & ST_RAM_MCU_WR_ADDR);
-wire MCU_RAM_WR_HIT = |(RAM_STATE & (ST_RAM_MCU_WR_ADDR | ST_RAM_MCU_WR_END));
+wire MCU_RAM_WE_HIT = (|(RAM_STATE & ST_RAM_MCU_WR_ADDR)) & RAM_WR_SETUPr;
+wire MCU_RAM_WR_HIT = MCU_RAM_WE_HIT | (|(RAM_STATE & ST_RAM_MCU_WR_END));
 wire MCU_RAM_RD_HIT = |(RAM_STATE & (ST_RAM_MCU_RD_ADDR | ST_RAM_MCU_RD_END));
-wire MCU_RAM_HIT = MCU_RAM_WR_HIT | MCU_RAM_RD_HIT;
+wire MCU_RAM_HIT = |(RAM_STATE & (ST_RAM_MCU_WR_ADDR | ST_RAM_MCU_WR_END | ST_RAM_MCU_RD_ADDR | ST_RAM_MCU_RD_END));
 
 // MCU RAM1 r/w request
 always @(posedge CLK2) begin
@@ -1038,10 +1044,10 @@ reg        GSU_RAM_WORDr;
 reg RQ_GSU_RAM_RDYr; initial RQ_GSU_RAM_RDYr = 1;
 assign GSU_RAM_RDY = RQ_GSU_RAM_RDYr;
 
-wire GSU_RAM_WE_HIT = |(RAM_STATE & ST_RAM_GSU_WR_ADDR);
-wire GSU_RAM_WR_HIT = |(RAM_STATE & (ST_RAM_GSU_WR_ADDR | ST_RAM_GSU_WR_END));
+wire GSU_RAM_WE_HIT = (|(RAM_STATE & ST_RAM_GSU_WR_ADDR)) & RAM_WR_SETUPr;
+wire GSU_RAM_WR_HIT = GSU_RAM_WE_HIT | (|(RAM_STATE & ST_RAM_GSU_WR_END));
 wire GSU_RAM_RD_HIT = |(RAM_STATE & (ST_RAM_GSU_RD_ADDR | ST_RAM_GSU_RD_END));
-wire GSU_RAM_HIT    = GSU_RAM_WR_HIT | GSU_RAM_RD_HIT;
+wire GSU_RAM_HIT    = |(RAM_STATE & (ST_RAM_GSU_WR_ADDR | ST_RAM_GSU_WR_END | ST_RAM_GSU_RD_ADDR | ST_RAM_GSU_RD_END));
 
 // GSU RAM1 r/w request
 always @(posedge CLK2) begin
