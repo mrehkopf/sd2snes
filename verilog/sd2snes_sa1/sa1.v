@@ -2334,7 +2334,6 @@ end
 //-------------------------------------------------------------------
 
 reg [15:0] REG[7:0];
-reg [15:0] REGS[7:0];
 
 always @(*) begin
   REG[`REG_Z] = 16'h0000;
@@ -2345,17 +2344,6 @@ always @(*) begin
   REG[`REG_D] = D_r;
   REG[`REG_B] = {8'h00,DBR_r};
   REG[`REG_P] = {8'h00,P_r};
-end
-
-always @(*) begin
-  REGS[`REG_Z] = 16'h0000;
-  REGS[`REG_A] = A_r;
-  REGS[`REG_X] = X_r;
-  REGS[`REG_Y] = Y_r;
-  REGS[`REG_S] = {8'h00,PBR_r};
-  REGS[`REG_D] = D_r;
-  REGS[`REG_B] = {8'h00,DBR_r};
-  REGS[`REG_P] = {8'h00,P_r};
 end
 
 // need to take from the input so we get a clock
@@ -2564,6 +2552,15 @@ wire       exe_dec_imm16 = (|({~P_r[`P_X],~P_r[`P_M]}&dec_data[`DEC_PRC]) & dec_
 // temporary
 reg [16:0] exe_result;
 reg [16:0] add_result;
+reg [15:0] add_base;
+reg [15:0] add_offs;
+reg [16:0] cmp_result;
+reg [15:0] mov_x;
+reg [15:0] mov_y;
+reg [15:0] smp_result;
+wire [15:0] exe_reg_src = REG[exe_dec_src];
+// stack address for JSR/JSL and COP/BRK
+wire [15:0] exe_s_push = S_r - ((exe_dec_grp == `GRP_JMP) ? {exe_dec_add_long,~exe_dec_add_long} : {1'b1,~E_r});
 
 always @(posedge CLK) begin
 
@@ -2828,7 +2825,7 @@ always @(posedge CLK) begin
         exe_mmc_dpe_r        <= 0;
 
         exe_dst_r <= REG[exe_dec_dst];
-        exe_src_r <= REG[exe_dec_src];
+        exe_src_r <= exe_reg_src;
 
         add_result = {1'b0,exe_operand_r[15:0]} + {1'b0,exe_mod_r};
 
@@ -2839,17 +2836,20 @@ always @(posedge CLK) begin
           `BNK_O24: exe_addr_r[23:16] <= exe_operand_r[23:16] + (exe_dec_add_mod == `MOD_X16 ? add_result[16] : 0); // need to carry address into upper bits for AbsoluteLongIndexedX
         endcase
 
+        // all bases share one adder: base + offset + exe_mod_r (6 and 7 leave the address alone)
         case (exe_dec_add_base)
-          `ADD_O16: exe_addr_r[15:0] <= add_result[15:0]; //exe_operand_r[15:0]                                            + exe_mod_r;
-          `ADD_DPR: exe_addr_r[15:0] <= D_r + {8'h00,exe_operand_r[7:0]}                               + exe_mod_r;
-          `ADD_PCR: exe_addr_r[15:0] <= exe_nextpc_addr_r + {(exe_dec_add_long ? exe_operand_r[15:8] : {8{exe_operand_r[7]}}),exe_operand_r[7:0]} + exe_mod_r;
-          `ADD_SPL: exe_addr_r[15:0] <= S_r + 1                                                        + exe_mod_r;
-          `ADD_SMI: exe_addr_r[15:0] <= S_r - exe_data_word_r                                          + exe_mod_r;
-          `ADD_SPR: exe_addr_r[15:0] <= S_r + {8'h00,exe_operand_r[7:0]}                               + exe_mod_r;
+          `ADD_O16: begin add_base = exe_operand_r[15:0]; add_offs = 16'h0000;                                                                         end
+          `ADD_DPR: begin add_base = D_r;                 add_offs = {8'h00,exe_operand_r[7:0]};                                                         end
+          `ADD_PCR: begin add_base = exe_nextpc_addr_r;   add_offs = {(exe_dec_add_long ? exe_operand_r[15:8] : {8{exe_operand_r[7]}}),exe_operand_r[7:0]}; end
+          `ADD_SPL: begin add_base = S_r;                 add_offs = 16'h0001;                                                                         end
+          `ADD_SMI: begin add_base = S_r;                 add_offs = {16{exe_data_word_r}};                                                            end // -exe_data_word_r
+          default:  begin add_base = S_r;                 add_offs = {8'h00,exe_operand_r[7:0]};                                                         end // ADD_SPR
         endcase
+        if (~&exe_dec_add_base[2:1]) exe_addr_r[15:0] <= add_base + add_offs + exe_mod_r;
 
         // initialize the operand data as the immediate field.
-        exe_data_r[15:0] <= exe_dec_add_imm ? exe_operand_r[15:0] : REGS[exe_dec_src];
+        // (or the source register, with PBR in place of S)
+        exe_data_r[15:0] <= exe_dec_add_imm ? exe_operand_r[15:0] : (exe_dec_src == `REG_S) ? {8'h00,PBR_r} : exe_reg_src;
 
         exe_add_post_r <= (exe_dec_add_mod == `MOD_YPT ? Y_r[15:0] : 0);
         exe_dst_p_r <= exe_dec_dst == `REG_P;
@@ -2899,7 +2899,7 @@ always @(posedge CLK) begin
               0: exe_result[15:0] = exe_src_r | exe_data_r; // ORA
               1: exe_result[15:0] = exe_src_r & exe_data_r; // AND
               2: exe_result[15:0] = exe_src_r ^ exe_data_r; // EOR
-              3: begin
+              3, 7: begin
 `ifdef BCD_ENABLE
                 if (P_r[`P_D]) begin
                   if (~exe_load_r) begin
@@ -2917,32 +2917,12 @@ always @(posedge CLK) begin
                 end
                 else
 `endif
-                  exe_result[16:0] = exe_data_word_r ? {1'b0,exe_src_r[15:0]} + {1'b0,exe_data_r[15:0]} + P_r[`P_C] : {9'h000,exe_src_r[7:0]} + {9'h000,exe_data_r[7:0]} + P_r[`P_C]; // ADC
+                  // ADC, SBC (inverted data); in byte mode the upper bytes are 0, so bit 8 is the carry
+                  exe_result[16:0] = {1'b0,exe_src_r[15:0] & {{8{exe_data_word_r}},8'hFF}} + {1'b0,(exe_data_r[15:0] ^ {16{exe_opcode_r[7]}}) & {{8{exe_data_word_r}},8'hFF}} + P_r[`P_C];
               end
               //4: // STA
               5: exe_result[15:0] = exe_data_r; // LDA
               //6: // CMP
-              //7: exe_result[16:0] = exe_data_word_r ? {1'b0,exe_src_r[15:0]} + ~{1'b0,exe_data_r[15:0]} + P_r[`P_C] : {9'h000,exe_src_r[7:0]} + ~{9'h000,exe_data_r[7:0]} + P_r[`P_C];// SBC
-              7: begin
-`ifdef BCD_ENABLE
-                if (P_r[`P_D]) begin
-                  if (~exe_load_r) begin
-                    exe_bcd_val_r <= |bcd_cnt_r & ~bcd_done_r;
-
-                    if (~bcd_done_r) begin
-                      // wait on bcd state machine if not done
-                      exe_mmc_wr_r <= 0;
-                      EXE_STATE <= ST_EXE_EXECUTE;
-                    end
-                  end
-
-                  // NOTE: this won't set the overflow flag properly
-                  exe_result[16:0] = exe_data_word_r ? {bcd_c_r[3],bcd_o_r[15:0]} : {8'h00,bcd_c_r[1],bcd_o_r[7:0]};
-                end
-                else
-`endif
-                  exe_result[16:0] = exe_data_word_r ? {1'b0,exe_src_r[15:0]} + {1'b0,~exe_data_r[15:0]} + P_r[`P_C] : {9'h000,exe_src_r[7:0]} + {9'h000,~exe_data_r[7:0]} + P_r[`P_C];// SBC
-              end
               //default: exe_result[15:0] = 0;
             endcase
 
@@ -2965,8 +2945,7 @@ always @(posedge CLK) begin
               3: exe_result[16:0] = exe_data_word_r ? {exe_data_r[0],P_r[`P_C],exe_data_r[15:1]}    : {8'h00,exe_data_r[0],P_r[`P_C],exe_data_r[7:1]}; // ROR
               //4: // STX,STY
               //5: // -
-              6: exe_result[15:0] = exe_data_word_r ? (exe_data_r[15:0]-1) : (exe_data_r[7:0]-1); // DEC
-              7: exe_result[15:0] = exe_data_word_r ? (exe_data_r[15:0]+1) : (exe_data_r[7:0]+1); // INC
+              6, 7: exe_result[15:0] = (exe_data_r[15:0] & {{8{exe_data_word_r}},8'hFF}) + (exe_opcode_r[5] ? 16'h0001 : 16'hFFFF); // DEC, INC
               default: exe_result[15:0] = 0;
             endcase
 
@@ -2991,7 +2970,7 @@ always @(posedge CLK) begin
               // stack
               if (exe_store_r) begin
                 // JSR,JSL
-                exe_mmc_addr_r <= {8'h00,(S_r - {exe_dec_add_long,~exe_dec_add_long})};
+                exe_mmc_addr_r <= {8'h00,exe_s_push};
                 exe_mmc_data_r[23:16] <= PBR_r;
                 exe_mmc_data_r[15:0] <= exe_nextpc_r - 1;
                 exe_mmc_byte_total_r <= {exe_dec_add_long,~exe_dec_add_long};
@@ -3051,9 +3030,10 @@ always @(posedge CLK) begin
               exe_p_r[`P_Z] <= exe_data_word_r ? ~|exe_result[15:0] : ~|exe_result[7:0];
             end
             else begin
-              // CMP, CPX, CPY
-              if (exe_data_word_r) exe_result[16:0] = {1'b0,exe_dst_r[15:0]} - {1'b0,exe_data_r[15:0]};
-              else                 exe_result[8:0]  = {1'b0,exe_dst_r[7:0]}  - {1'b0,exe_data_r[7:0]};
+              // CMP, CPX, CPY; in byte mode the upper bytes are 0, so bit 8 is the borrow
+              cmp_result = {1'b0,exe_dst_r[15:0] & {{8{exe_data_word_r}},8'hFF}} - {1'b0,exe_data_r[15:0] & {{8{exe_data_word_r}},8'hFF}};
+              if (exe_data_word_r) exe_result[16:0] = cmp_result;
+              else                 exe_result[8:0]  = cmp_result[8:0];
 
               exe_p_r[`P_N] <= exe_data_word_r ? exe_result[15]     : exe_result[7];
               exe_p_r[`P_Z] <= exe_data_word_r ? ~|exe_result[15:0] : ~|exe_result[7:0];
@@ -3097,13 +3077,15 @@ always @(posedge CLK) begin
             end
 
             // TODO: change this to use exe_data_word_r
+            mov_x = exe_src_r[15:0] + (exe_opcode_r[4] ? 16'h0001 : 16'hFFFF);
+            mov_y = exe_dst_r[15:0] + (exe_opcode_r[4] ? 16'h0001 : 16'hFFFF);
             if (P_r[`P_X]) begin
-              exe_x_r[7:0] <= exe_src_r[7:0] + (exe_opcode_r[4] ? 1 : -1);
-              exe_y_r[7:0] <= exe_dst_r[7:0] + (exe_opcode_r[4] ? 1 : -1);
+              exe_x_r[7:0] <= mov_x[7:0];
+              exe_y_r[7:0] <= mov_y[7:0];
             end
             else begin
-              exe_x_r[15:0] <= exe_src_r[15:0] + (exe_opcode_r[4] ? 1 : -1);
-              exe_y_r[15:0] <= exe_dst_r[15:0] + (exe_opcode_r[4] ? 1 : -1);
+              exe_x_r[15:0] <= mov_x;
+              exe_y_r[15:0] <= mov_y;
             end
             exe_a_r             <= A_r - 1;
             exe_control_r       <= |A_r;
@@ -3138,8 +3120,9 @@ always @(posedge CLK) begin
             end
           end
           `GRP_SMP: begin
+            smp_result = exe_src_r[15:0] + (((exe_opcode_r[4] & ~exe_opcode_r[5]) | (~exe_opcode_r[4] & (exe_opcode_r[6] ^ exe_opcode_r[1]))) ? 16'h0001 : 16'hFFFF);
             if (~exe_data_word_r) begin
-              exe_result[7:0] = ((exe_opcode_r[4] & ~exe_opcode_r[5]) | (~exe_opcode_r[4] & (exe_opcode_r[6] ^ exe_opcode_r[1]))) ? exe_src_r[7:0] + 1 : exe_src_r[7:0] - 1;
+              exe_result[7:0] = smp_result[7:0];
 
               // register output
               if      (exe_opcode_r[4])                   exe_a_r[7:0]  <= exe_result[7:0];
@@ -3151,7 +3134,7 @@ always @(posedge CLK) begin
               exe_p_r[`P_Z] <= ~|exe_result[7:0];
             end
             else begin
-              exe_result[15:0] = ((exe_opcode_r[4] & ~exe_opcode_r[5]) | (~exe_opcode_r[4] & (exe_opcode_r[6] ^ exe_opcode_r[1]))) ? exe_src_r[15:0] + 1 :  (exe_src_r[15:0] - 1);
+              exe_result[15:0] = smp_result;
 
               // register output
               if      (exe_opcode_r[4])                   exe_a_r[15:0] <= exe_result[15:0];
@@ -3196,7 +3179,7 @@ always @(posedge CLK) begin
                 exe_p_r[`P_I] <= 1;
                 exe_p_r[`P_D] <= 0;
 
-                exe_mmc_addr_r <= {8'h00,S_r - {1'b1,~E_r}};
+                exe_mmc_addr_r <= {8'h00,exe_s_push};
                 exe_mmc_data_r <= {PBR_r,(int_pending_r ? PC_r[15:0] : exe_nextpc_r[15:0]),P_r};
                 exe_mmc_byte_total_r <= {1'b1,~E_r};
               end
