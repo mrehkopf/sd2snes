@@ -2261,6 +2261,16 @@ reg [31:0] vbd_data_r;
 
 reg        vbd_active_r; initial vbd_active_r = 0;
 
+`ifdef MK2
+// shift in two otherwise unused multipliers: x * 2^(16-n) = x << (16-n)
+wire [16:0] vbd_mul = 17'h10000 >> vbd_vbit_r;
+(* mult_style = "block" *) wire [32:0] vbd_mul_lo = vbd_data_r[15:0] * vbd_mul;
+(* mult_style = "block" *) wire [32:0] vbd_mul_hi = vbd_data_r[31:16] * vbd_mul;
+wire [15:0] vbd_shifted = vbd_mul_lo[31:16] | vbd_mul_hi[15:0];
+`else
+wire [15:0] vbd_shifted = vbd_data_r[31:0] >> vbd_vbit_r;
+`endif
+
 `ifdef VBD_ENABLE
 always @(posedge CLK) begin
   if (RST) begin
@@ -2318,7 +2328,7 @@ always @(posedge CLK) begin
         end
       end
       ST_VBD_SHIFT: begin
-        VDP_r[15:0] <= vbd_data_r[31:0] >> vbd_vbit_r;
+        VDP_r[15:0] <= vbd_shifted;
 
         vbd_active_r <= 0;
 
