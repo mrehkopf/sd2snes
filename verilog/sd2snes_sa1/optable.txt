@@ -18,7 +18,7 @@
 0x10 BPL ProgramCounterRelative                2     2    B     n     I     0     0     1     CBR   0     P     PCR   I     0     0     0
 0x11 ORA DirectPageIndirectIndexedY            2     5    M     A     A     1     0     0     PRI   0     Z     DPR   P     1     0     0
 0x12 ORA DirectPageIndirect                    2     5    M     A     A     1     0     0     PRI   0     Z     DPR   I     1     0     0
-0x13 ORA StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     1     0
+0x13 ORA StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     0     0
 0x14 TRB DirectPage                            2     5    M     A     I     1     1     0     TST   0     Z     DPR   I     0     0     0
 0x15 ORA DirectPageIndexedX                    2     4    M     A     A     1     0     0     PRI   0     Z     DPR   X     0     0     0
 0x16 ASL DirectPageIndexedX                    2     6    M     I     I     1     1     0     RMW   0     Z     DPR   X     0     0     0
@@ -50,7 +50,7 @@
 0x30 BMI ProgramCounterRelative                2     2    B     N     I     0     0     1     CBR   0     P     PCR   I     0     0     0
 0x31 AND DirectPageIndirectIndexedY            2     5    M     A     A     1     0     0     PRI   0     Z     DPR   P     1     0     0
 0x32 AND DirectPageIndirect                    2     5    M     A     A     1     0     0     PRI   0     Z     DPR   I     1     0     0
-0x33 AND StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     1     0
+0x33 AND StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     0     0
 0x34 BIT DirectPageIndexedX                    2     4    M     I     A     1     0     0     CMP   0     Z     DPR   X     0     0     0
 0x35 AND DirectPageIndexedX                    2     4    M     A     A     1     0     0     PRI   0     Z     DPR   X     0     0     0
 0x36 ROL DirectPageIndexedX                    2     6    M     I     I     1     1     0     RMW   0     Z     DPR   X     0     0     0
@@ -82,7 +82,7 @@
 0x50 BVC ProgramCounterRelative                2     2    B     v     I     0     0     1     CBR   0     P     PCR   I     0     0     0
 0x51 EOR DirectPageIndirectIndexedY            2     5    M     A     A     1     0     0     PRI   0     Z     DPR   P     1     0     0
 0x52 EOR DirectPageIndirect                    2     5    M     A     A     1     0     0     PRI   0     Z     DPR   I     1     0     0
-0x53 EOR StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     1     0
+0x53 EOR StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     0     0
 0x54 MVN Implied                               3     1    B     X     Y     1     1     1     MOV   0     Z     O16   I     0     0     0
 0x55 EOR DirectPageIndexedX                    2     4    M     A     A     1     0     0     PRI   0     Z     DPR   X     0     0     0
 0x56 LSR DirectPageIndexedX                    2     6    M     I     I     1     1     0     RMW   0     Z     DPR   X     0     0     0
@@ -114,7 +114,7 @@
 0x70 BVS ProgramCounterRelative                2     2    B     V     I     0     0     1     CBR   0     P     PCR   I     0     0     0
 0x71 ADC DirectPageIndirectIndexedY            2     5    M     A     A     1     0     0     PRI   0     Z     DPR   P     1     0     0
 0x72 ADC DirectPageIndirect                    2     5    M     A     A     1     0     0     PRI   0     Z     DPR   I     1     0     0
-0x73 ADC StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     1     0
+0x73 ADC StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     0     0
 0x74 STZ DirectPageIndexedX                    2     4    M     I     I     0     1     0     PHS   0     Z     DPR   X     0     0     0
 0x75 ADC DirectPageIndexedX                    2     4    M     A     A     1     0     0     PRI   0     Z     DPR   X     0     0     0
 0x76 ROR DirectPageIndexedX                    2     6    M     I     I     1     1     0     RMW   0     Z     DPR   X     0     0     0
@@ -146,7 +146,7 @@
 0x90 BCC ProgramCounterRelative                2     2    B     c     I     0     0     1     CBR   0     P     PCR   I     0     0     0
 0x91 STA DirectPageIndirectIndexedY            2     6    M     A     I     0     1     0     PHS   0     Z     DPR   P     1     0     0
 0x92 STA DirectPageIndirect                    2     5    M     A     I     0     1     0     PHS   0     Z     DPR   I     1     0     0
-0x93 STA StackRelativeIndirectIndexedY         2     7    M     A     I     0     1     0     PHS   0     Z     SPR   P     1     1     0
+0x93 STA StackRelativeIndirectIndexedY         2     7    M     A     I     0     1     0     PHS   0     Z     SPR   P     1     0     0
 0x94 STY DirectPageIndexedX                    2     4    X     Y     I     0     1     0     PHS   0     Z     DPR   X     0     0     0
 0x95 STA DirectPageIndexedX                    2     4    M     A     I     0     1     0     PHS   0     Z     DPR   X     0     0     0
 0x96 STX DirectPageIndexedY                    2     4    X     X     I     0     1     0     PHS   0     Z     DPR   Y     0     0     0
@@ -178,7 +178,7 @@
 0xB0 BCS ProgramCounterRelative                2     2    B     C     I     0     0     1     CBR   0     P     PCR   I     0     0     0
 0xB1 LDA DirectPageIndirectIndexedY            2     5    M     A     A     1     0     0     PRI   0     Z     DPR   P     1     0     0
 0xB2 LDA DirectPageIndirect                    2     5    M     A     A     1     0     0     PRI   0     Z     DPR   I     1     0     0
-0xB3 LDA StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     1     0
+0xB3 LDA StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     0     0
 0xB4 LDY DirectPageIndexedX                    2     4    X     I     Y     1     0     0     PLL   0     Z     DPR   X     0     0     0
 0xB5 LDA DirectPageIndexedX                    2     4    M     A     A     1     0     0     PRI   0     Z     DPR   X     0     0     0
 0xB6 LDX DirectPageIndexedY                    2     4    X     I     X     1     0     0     PLL   0     Z     DPR   Y     0     0     0
@@ -210,7 +210,7 @@
 0xD0 BNE ProgramCounterRelative                2     2    B     z     I     0     0     1     CBR   0     P     PCR   I     0     0     0
 0xD1 CMP DirectPageIndirectIndexedY            2     5    M     I     A     1     0     0     CMP   0     Z     DPR   P     1     0     0
 0xD2 CMP DirectPageIndirect                    2     5    M     I     A     1     0     0     CMP   0     Z     DPR   I     1     0     0
-0xD3 CMP StackRelativeIndirectIndexedY         2     7    M     I     A     1     0     0     CMP   0     Z     SPR   P     1     1     0
+0xD3 CMP StackRelativeIndirectIndexedY         2     7    M     I     A     1     0     0     CMP   0     Z     SPR   P     1     0     0
 0xD4 PEI StackDirectPageIndirect               2     6    W     I     I     1     1     0     STK   0     Z     DPR   I     0     0     1
 0xD5 CMP DirectPageIndexedX                    2     4    M     I     A     1     0     0     CMP   0     Z     DPR   X     0     0     0
 0xD6 DEC DirectPageIndexedX                    2     6    M     I     I     1     1     0     RMW   0     Z     DPR   X     0     0     0
@@ -242,7 +242,7 @@
 0xF0 BEQ ProgramCounterRelative                2     2    B     Z     I     0     0     1     CBR   0     P     PCR   I     0     0     0
 0xF1 SBC DirectPageIndirectIndexedY            2     5    M     A     A     1     0     0     PRI   0     Z     DPR   P     1     0     0
 0xF2 SBC DirectPageIndirect                    2     5    M     A     A     1     0     0     PRI   0     Z     DPR   I     1     0     0
-0xF3 SBC StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     1     0
+0xF3 SBC StackRelativeIndirectIndexedY         2     7    M     A     A     1     0     0     PRI   0     Z     SPR   P     1     0     0
 0xF4 PEA StackAbsolute                         3     5    W     I     I     0     1     0     STK   0     Z     SMI   I     0     0     1
 0xF5 SBC DirectPageIndexedX                    2     4    M     A     A     1     0     0     PRI   0     Z     DPR   X     0     0     0
 0xF6 INC DirectPageIndexedX                    2     6    M     I     I     1     1     0     RMW   0     Z     DPR   X     0     0     0
