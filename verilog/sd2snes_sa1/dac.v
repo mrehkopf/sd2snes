@@ -38,9 +38,7 @@ module dac(
   output DAC_STATUS
 );
 
-`ifdef MK3
 `define DAC
-`endif
 
 `ifndef DAC
 assign sdout = 0;
@@ -169,6 +167,37 @@ always @(posedge clkin) begin
   end
 end
 
+`ifdef MK2
+/*
+  Mk.II (no room for the CIC): linear interpolation, 16 steps from one
+  sample to the next (output one sample late).  Each int_strobe adds the
+  step to the accumulator; the 16th step lands exactly on the sample, so
+  nothing drifts.
+*/
+reg [15:0] lerp_prev[1:0];
+reg [16:0] lerp_step[1:0];
+reg [19:0] lerp_acc[1:0];
+wire [15:0] lerp_in[1:0];
+assign lerp_in[0] = dac_data[15:0];
+assign lerp_in[1] = dac_data[31:16];
+
+integer i;
+always @(posedge clkin) begin
+  for(i = 0; i < 2; i = i + 1) begin
+    if(reset) begin
+      lerp_prev[i] <= 0;
+      lerp_step[i] <= 0;
+      lerp_acc[i] <= 0;
+    end else if(int_strobe) begin
+      lerp_acc[i] <= lerp_acc[i] + {{3{lerp_step[i][16]}}, lerp_step[i]};
+      if(comb_strobe) begin
+        lerp_step[i] <= {lerp_in[i][15], lerp_in[i]} - {lerp_prev[i][15], lerp_prev[i]};
+        lerp_prev[i] <= lerp_in[i];
+      end
+    end
+  end
+end
+`else
 parameter ST0_IDLE  = 10'b1000000000;
 parameter ST1_COMB1 = 10'b0000000001;
 parameter ST2_COMB2 = 10'b0000000010;
@@ -233,6 +262,7 @@ always @(posedge clkin) begin
     endcase
   end
 end
+`endif
 
 always @(posedge clkin) begin
   cnt <= cnt + 1;
@@ -280,7 +310,11 @@ always @(posedge clkin) begin
   end
 end
 
+`ifdef MK2
+wire signed [15:0] dac_data_ch = lrck ? lerp_acc[1][19:4] : lerp_acc[0][19:4];
+`else
 wire signed [15:0] dac_data_ch = lrck ? io[2][59:44] : io[2][27:12];
+`endif
 wire signed [25:0] vol_sample;
 wire signed [15:0] vol_sample_sat;
 assign vol_sample = dac_data_ch * $signed({1'b0, vol_reg});

@@ -48,9 +48,7 @@ module msu(
   output DBG_msu_address_ext_write_rising
 );
 
-`ifdef MK3
 `define MSU
-`endif
 
 `ifndef MSU
 assign reg_data_out = 0;

@@ -110,7 +110,7 @@ module mcu_cmd(
 );
 
 //`define DEBUG
-//`define MSU
+`define MSU
 
 initial begin
   region_out = 0;
@@ -120,11 +120,16 @@ end
 
 wire [31:0] snes_sysclk_freq;
 
+`ifdef MK2
+// no room on Mk.II; only the menu (base core) reads the clock (sysinfo)
+assign snes_sysclk_freq = 32'hFFFFFFFF;
+`else
 clk_test snes_clk_test (
     .clk(clk),
     .sysclk(snes_sysclk),
     .snes_sysclk_freq(snes_sysclk_freq)
 );
+`endif
 
 
 reg [2:0] MAPPER_BUF;
