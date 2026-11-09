@@ -111,6 +111,9 @@ wire [23:0] ROM_MASK;
 wire [7:0] SD_DMA_SRAM_DATA;
 wire SD_DMA_WE_EARLY;
 wire SD_DMA_SRAM_ACTIVE;
+`ifdef MK3
+wire SD_DMA_SRAM_WE_NEXT;
+`endif
 wire [1:0] SD_DMA_TGT;
 wire [10:0] SD_DMA_PARTIAL_START;
 wire [10:0] SD_DMA_PARTIAL_END;
@@ -431,6 +434,9 @@ sd_dma snes_sd_dma(
   .SD_DMA_PARTIAL_END(SD_DMA_PARTIAL_END),
   .SD_DMA_START_MID_BLOCK(SD_DMA_START_MID_BLOCK),
   .SD_DMA_END_MID_BLOCK(SD_DMA_END_MID_BLOCK),
+`ifdef MK3
+  .SD_DMA_SRAM_WE_NEXT(SD_DMA_SRAM_WE_NEXT),
+`endif
   .DBG_cyclecnt(SD_DMA_DBG_cyclecnt),
   .DBG_clkcnt(SD_DMA_DBG_clkcnt)
 );
@@ -1473,22 +1479,36 @@ assign ROM_DATA[15:8] = ROM_ADDR0 ? 8'bZ
                                         : 8'bZ
                          );
 
-assign ROM_WE =
 `ifdef MK3
-                PSRAM_CR_ACTIVE ? PSRAM_CR_WE_N :
-`endif
-                SD_DMA_TO_ROM
+// No register may hand WE from one LUT term to another as it toggles: where WE
+// stays high across that, the gap between the two paths reaches the pin as a
+// short low pulse, depending on the fit (STA doesn't look at it). So SD DMA and
+// the configuration register load drive WE from registers of their own, ANDed
+// in, and SD_DMA_TO_ROM and PSRAM_CR_ACTIVE only hold the other owners at 1,
+// each over one path. keep holds that structure through synthesis.
+// SD_DMA_ROM_WEr is low on the same clocks as MCU_WRITE under SD_DMA_TO_ROM
+// (SD_DMA_TGT doesn't change during a transfer), so the write timing is the same.
+reg SD_DMA_ROM_WEr = 1'b1;
+always @(posedge CLK2) SD_DMA_ROM_WEr <= SD_DMA_SRAM_WE_NEXT | (SD_DMA_TGT != 2'b00);
+wire ROM_WE_SD_DMA_MASK /* synthesis keep */ = SD_DMA_TO_ROM;
+wire ROM_WE_OTHERS /* synthesis keep */ =
+                  CTX_WE_HIT ? 1'b0
+                : DMA_WE_HIT ? 1'b0
+                : SPEC_WRr ? (SNES_WRITE | ~SNES_CPU_CLK)
+                : (ROM_HIT & ~loop_enable & IS_FLASHWR & SNES_CPU_CLK) ? SNES_WRITE
+                : MCU_WE_HIT ? 1'b0
+                : 1'b1;
+assign ROM_WE = PSRAM_CR_WE_N
+              & (PSRAM_CR_ACTIVE | (SD_DMA_ROM_WEr & (ROM_WE_SD_DMA_MASK | ROM_WE_OTHERS)));
+`else
+assign ROM_WE = SD_DMA_TO_ROM
                 ? MCU_WRITE
                 : CTX_WE_HIT ? 1'b0
                 : DMA_WE_HIT ? 1'b0
-`ifdef MK3
-                : SPEC_WRr ? (SNES_WRITE | ~SNES_CPU_CLK)
-                : (ROM_HIT & ~loop_enable & IS_FLASHWR & SNES_CPU_CLK) ? SNES_WRITE
-`else
                 : (ROM_HIT & ~loop_enable & (IS_WRITABLE | IS_FLASHWR) & SNES_CPU_CLK) ? SNES_WRITE
-`endif
                 : MCU_WE_HIT ? 1'b0
                 : 1'b1;
+`endif
 
 assign ROM_BHE = ROM_ADDR0;
 assign ROM_BLE = ~ROM_ADDR0 & ~(~SD_DMA_TO_ROM & CTX_HIT & CTX_ROM_WORDr) & ~(~SD_DMA_TO_ROM & DMA_HIT & DMA_ROM_WORDr);

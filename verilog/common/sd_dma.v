@@ -34,6 +34,9 @@ module sd_dma(
   input [10:0] SD_DMA_PARTIAL_END,
   input SD_DMA_START_MID_BLOCK,
   input SD_DMA_END_MID_BLOCK,
+`ifdef MK3
+  output SD_DMA_SRAM_WE_NEXT,
+`endif
 
   output [10:0] DBG_cyclecnt,
   output [2:0] DBG_clkcnt
@@ -151,6 +154,22 @@ always @(posedge CLK) begin
       SD_DMA_WE_EARLYr <= 1'b0;
   end
 end
+
+// SD_DMA_SRAM_WE as it will be after the next clock edge. A core keeps it in a
+// register of its own for the PSRAM WE pin, so the pin gets the strobe from one
+// register and SD_DMA_STATUSr can't hand WE from one LUT term to another as it
+// toggles at a block's start and end (a short low pulse at the pin). Built from
+// the next values of the registers above; keep it in step with their always blocks.
+wire SD_DMA_STATUS_NEXT = SD_DMA_EN_rising | (SD_DMA_STATUSr & ~SD_DMA_DONE_rising);
+wire [10:0] cyclecnt_next = SD_DMA_EN_rising ? ((SD_DMA_PARTIALr && SD_DMA_START_MID_BLOCK) ? SD_DMA_PARTIAL_START : 11'd0)
+                          : !SD_DMA_STATUSr ? 11'd0
+                          : (clkcnt[1:0] == 2'b10) ? cyclecnt + 11'd1
+                          : cyclecnt;
+wire SD_DMA_SRAM_WEr_next = !SD_DMA_STATUSr ? SD_DMA_SRAM_WEr
+                          : (clkcnt == 3'h0) ? 1'b1
+                          : (clkcnt == 3'h2 && cyclecnt>=SD_DMA_STARTr && cyclecnt < SD_DMA_ENDr) ? 1'b0
+                          : SD_DMA_SRAM_WEr;
+assign SD_DMA_SRAM_WE_NEXT = (cyclecnt_next < 1025 && SD_DMA_STATUS_NEXT) ? SD_DMA_SRAM_WEr_next : 1'b1;
 `else
 assign SD_DMA_WE_EARLY = SD_DMA_SRAM_WE;
 `endif
