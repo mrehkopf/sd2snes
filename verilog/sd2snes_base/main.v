@@ -889,6 +889,7 @@ wire spec_quiet = spec_quiet_r[2] & (clk_cnt >= 4'd5);
 // the address is stable long before these are used, so they can be a clock late
 reg spec_writable_r = 1'b0;
 reg spec_tag_r = 1'b0;
+wire PSRAM_CR_DONE;
 reg SNES_WR_RQr = 1'b0;
 
 // late in the high phase only an address that has lasted may replace the latch,
@@ -898,13 +899,26 @@ reg SNES_WR_RQr = 1'b0;
 // a read of the old address would make the next one too late.
 wire spec_window = ~clk_q | (clk_cnt <= 4'd4) | (addr_run_r >= 4'd7);
 wire spec_tag_hit = (SPEC_ADDRr == MAPPED_SNES_ADDR);
+// A write-only Ex/Fx map can turn any address in its range into a PSRAM write once /WR
+// shows, so the range counts as writable from the start: the slot stays shut there until
+// the cycle is known to be a read.
+wire spec_wr_range = (map_Fx_wr_unlock_r & (&SNES_ADDR[23:20])) | (map_Ex_wr_unlock_r & (SNES_ADDR[23:20] == 4'hE));
+// A write-only or read-only Ex/Fx map flips the mapping with /WR while the address stays,
+// and that tag mismatch is no reason for a read: it would push the next fetch past the
+// CPU's sample. Wait until the address moves, or for the late re-read of the same address.
+reg spec_wr_hold_r = 1'b0;
+always @(posedge CLK2) begin
+  if(~SNES_WRITEr[1]) spec_wr_hold_r <= 1'b1;
+  else if(~addr_eq_r | (~clk_q & (clk_cnt >= 4'd8))) spec_wr_hold_r <= 1'b0;
+end
 wire spec_ready = addr_settled & SPEC_HIT & spec_window & ~SNES_DEADr & ~SD_DMA_TO_ROM
-                  & (~clk_q | ~spec_writable_r | spec_rd_seen);
+                  & (~clk_q | ~spec_writable_r | spec_rd_seen)
+                  & ~spec_wr_hold_r;
 wire SPEC_NEW = spec_ready & (~spec_tag_hit | (~SPEC_VALIDr & ~clk_q & (clk_cnt >= 4'd9)));
 always @(posedge CLK2) begin
-  spec_writable_r <= IS_WRITABLE;
+  spec_writable_r <= IS_WRITABLE | spec_wr_range;
   spec_tag_r <= spec_tag_hit;
-  SNES_WR_RQr <= SPEC_HIT & IS_WRITABLE & SNES_CPU_CLK & spec_wr_seen & ~SNES_DEADr & ~SD_DMA_TO_ROM;
+  SNES_WR_RQr <= SPEC_HIT & IS_WRITABLE & SNES_CPU_CLK & spec_wr_seen & ~SNES_DEADr & ~SD_DMA_TO_ROM & PSRAM_CR_DONE;
 end
 
 // other owners: early in the high phase, at a writable address only in a read cycle
@@ -918,7 +932,6 @@ wire SPEC_SLOT = ~SD_DMA_TO_ROM &
 // Nothing starts before the configuration register load is done (psram_crload below): it
 // takes the pins from whatever runs, so a SNES read in flight would leave a wrong word
 // marked valid in SPEC_DATAr.
-wire PSRAM_CR_DONE;
 reg spec_idle_r = 1'b0;
 always @(posedge CLK2) spec_idle_r <= (STATE == ST_IDLE) & PSRAM_CR_DONE;
 
@@ -1208,7 +1221,7 @@ always @(posedge CLK2) begin
     ST_IDLE: begin
       STATE <= ST_IDLE;
 `ifdef MK3
-      if(~spec_idle_r) begin
+      if(~spec_idle_r & ~SNES_WR_RQr) begin
       end
       else if(SNES_WR_RQr) begin
         STATE <= ST_SNES_ADDR;
@@ -1261,7 +1274,10 @@ always @(posedge CLK2) begin
         if(SNES_WR_RQr & spec_tag_r) SPEC_WRr <= 1'b1;
         else begin
           ST_MEM_DELAYr <= ST_MEM_DELAYr - 1;
-          if(ST_MEM_DELAYr == 0) STATE <= ST_SNES_END;
+          // /WR at another PSRAM address, which a write-only Ex/Fx map makes of the address
+          // being read: the read is of no use, so it only runs on as far as the chip needs
+          // (/CE low for 7 clocks, it rises 2 after this state), and the write gets its time.
+          if((ST_MEM_DELAYr == 0) | (SNES_WR_RQr & (ST_MEM_DELAYr <= 4'd4))) STATE <= ST_SNES_END;
         end
       end
     end
@@ -1326,9 +1342,9 @@ wire [23:0] spec_wr_addr = CTX_WR_HIT ? CTX_ROM_ADDRr
                            : MAPPED_SNES_ADDR;
 always @(posedge CLK2) begin
   // the tag only changes when it differs, so its load doesn't need the compare
-  if((STATE == ST_IDLE) & spec_idle_r & (SNES_WR_RQr | spec_ready)) SPEC_ADDRr <= MAPPED_SNES_ADDR;
-  if((STATE == ST_IDLE) & spec_idle_r & (SNES_WR_RQr | SPEC_NEW)) SPEC_VALIDr <= 1'b0;
-  else if(STATE == ST_SNES_END) SPEC_VALIDr <= 1'b1;
+  if((STATE == ST_IDLE) & (SNES_WR_RQr | (spec_idle_r & spec_ready))) SPEC_ADDRr <= MAPPED_SNES_ADDR;
+  if((STATE == ST_IDLE) & (SNES_WR_RQr | (spec_idle_r & SPEC_NEW))) SPEC_VALIDr <= 1'b0;
+  else if((STATE == ST_SNES_END) & ~SNES_WR_RQr) SPEC_VALIDr <= 1'b1;
   // a write to the latched word makes the next read go to the PSRAM again
   if(SD_DMA_TO_ROM | (spec_wr & (spec_wr_addr[23:1] == SPEC_ADDRr[23:1]))) SPEC_VALIDr <= 1'b0;
 end
