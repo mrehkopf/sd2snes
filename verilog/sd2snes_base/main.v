@@ -1258,9 +1258,24 @@ always @(posedge CLK2) begin
       ST_MEM_DELAYr <= ST_MEM_DELAYr - 1;
       if(ST_MEM_DELAYr == 0) STATE <= ST_DMA_WR_END;
     end
+`ifdef MK3
+    // /CE, address and byte selects hold through this edge: one more clock of chip time for reads
+    ST_MCU_RD_END: begin
+      STATE <= ST_IDLE;
+      MCU_DINr <= (ROM_ADDR0 ? ROM_DATA[7:0] : ROM_DATA[15:8]);
+    end
+    ST_DMA_RD_END: begin
+      STATE <= ST_IDLE;
+      DMA_DINr <= (ROM_ADDR0 ? ROM_DATA : {ROM_DATA[7:0],ROM_DATA[15:8]});
+    end
+    ST_MCU_WR_END, ST_CTX_WR_END, ST_DMA_WR_END: begin
+      STATE <= ST_IDLE;
+    end
+`else
     ST_MCU_RD_END, ST_MCU_WR_END, ST_CTX_WR_END, ST_DMA_RD_END, ST_DMA_WR_END: begin
       STATE <= ST_IDLE;
     end
+`endif
   endcase
 end
 
