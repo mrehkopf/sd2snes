@@ -107,6 +107,7 @@ wire [2:0] MAPPER;
 wire [23:0] SAVERAM_MASK;
 wire [23:0] ROM_MASK;
 wire [7:0] SD_DMA_SRAM_DATA;
+wire SD_DMA_WE_EARLY;
 wire SD_DMA_SRAM_ACTIVE;
 wire [1:0] SD_DMA_TGT;
 wire [10:0] SD_DMA_PARTIAL_START;
@@ -326,6 +327,7 @@ sd_dma snes_sd_dma(
   .SD_DMA_EN(SD_DMA_EN),
   .SD_DMA_STATUS(SD_DMA_STATUS),
   .SD_DMA_SRAM_WE(SD_DMA_SRAM_WE),
+  .SD_DMA_WE_EARLY(SD_DMA_WE_EARLY),
   .SD_DMA_SRAM_ACTIVE(SD_DMA_SRAM_ACTIVE),
   .SD_DMA_SRAM_DATA(SD_DMA_SRAM_DATA),
   .SD_DMA_NEXTADDR(SD_DMA_NEXTADDR),
@@ -755,7 +757,6 @@ psram_ce psram_ce(
   .OTHER_ACTIVE(GSU_ROM_HIT | MCU_HIT),
   .SD_DMA_TO_ROM(SD_DMA_TO_ROM),
   .SD_DMA_SRAM_ACTIVE(SD_DMA_SRAM_ACTIVE),
-  .SD_WRITE_N(SD_DMA_SRAM_WE),
   .ROM_1CE(ROM_1CE),
   .ROM_2CE(ROM_2CE)
 );
@@ -938,7 +939,11 @@ always @(posedge CLK2) begin
 end
 
 reg MCU_WRITE_1;
+`ifdef MK3
+always @(posedge CLK2) MCU_WRITE_1<= SD_DMA_WE_EARLY;
+`else
 always @(posedge CLK2) MCU_WRITE_1<= MCU_WRITE;
+`endif
 
 // odd addresses xxx1
 assign ROM_DATA[7:0] = (ROM_ADDR0)

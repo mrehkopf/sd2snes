@@ -8,9 +8,10 @@
 // an actual active PSRAM cycle
 //
 // SD DMA supplies its access window, including address setup, from
-// its own byte sequencer.
+// its own byte sequencer. /CE follows the window half a clock later, so that
+// it rises ahead of WE, the address and the data and ends the write itself.
 //
-// The recovery signal forces a gap between writes
+// The recovery signal forces a gap after SNES and other accesses
 
 module psram_ce(
   input  CLK,
@@ -26,7 +27,6 @@ module psram_ce(
 
   input  SD_DMA_TO_ROM,
   input  SD_DMA_SRAM_ACTIVE,
-  input  SD_WRITE_N,
 
   output ROM_1CE,
   output ROM_2CE
@@ -37,7 +37,8 @@ reg snes_active = 1'b0;
 reg ce_recovery_r = 1'b0;
 reg snes_active_n = 1'b0;
 reg other_active_n = 1'b0;
-reg sd_write_n_n = 1'b1;
+reg sd_active_n = 1'b0;
+reg sd_to_rom_n = 1'b0;
 
 // OTHER_ACTIVE may fall on a rising CLK edge, this might lead to immediate
 // /CE takeover by the next owner; prevent that using other_active_n which is
@@ -57,14 +58,16 @@ end
 // achieve earlier cycle end detection and ensure that the minimum tCPH of
 // 5ns is met, and steer clear of immediate takeover by the next owner.
 // During SD DMA make sure that the SNES can't cut into SD DMA write cycles when
-// crashing and erratically accessing ROM addresses.
+// crashing and erratically accessing ROM addresses. The SD DMA window has a
+// gap of its own.
 always @(negedge CLK) begin
-  ce_recovery_r <= SD_DMA_TO_ROM ? (~sd_write_n_n & SD_WRITE_N)
+  ce_recovery_r <= SD_DMA_TO_ROM ? 1'b0
                                  : (snes_active_n & ~snes_active)
                                  | (other_active_n & ~OTHER_ACTIVE);
   snes_active_n <= snes_active;
   other_active_n <= OTHER_ACTIVE;
-  sd_write_n_n <= SD_DMA_TO_ROM ? SD_WRITE_N : 1'b1;
+  sd_active_n <= SD_DMA_SRAM_ACTIVE;
+  sd_to_rom_n <= SD_DMA_TO_ROM;
 end
 
 wire snes_early_active = SNES_CYCLE_START_EARLY
@@ -75,7 +78,9 @@ wire snes_start_active = SNES_CYCLE_START
                          && SNES_REQUEST
                          && !SNES_DEAD
                          && other_owner_idle;
-wire ce_active = SD_DMA_TO_ROM ? SD_DMA_SRAM_ACTIVE
+// ROM_WE can glitch low as its mux leaves SD_DMA_TO_ROM, so keep the SNES off
+// /CE for half a clock after SD DMA ends.
+wire ce_active = (SD_DMA_TO_ROM || sd_to_rom_n) ? sd_active_n
                                : (snes_active
                                   || snes_early_active
                                   || snes_start_active

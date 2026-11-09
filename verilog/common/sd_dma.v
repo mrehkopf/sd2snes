@@ -25,6 +25,7 @@ module sd_dma(
   input SD_DMA_EN,
   output SD_DMA_STATUS,
   output SD_DMA_SRAM_WE,
+  output SD_DMA_WE_EARLY,
   output SD_DMA_SRAM_ACTIVE,
   output SD_DMA_NEXTADDR,
   output [7:0] SD_DMA_SRAM_DATA,
@@ -131,14 +132,39 @@ always @(posedge CLK) begin
   else if(clkcnt[1:0] == 2'b10) cyclecnt <= cyclecnt + 1;
 end
 
-// Select memory when the address advances at phase 1, one clock before
-// WE falls at phase 2. Hold through WE rising at phase 7, then leave
-// phase 0 deselected. Qualify at phase 1 so the nibble counter reaching
-// the end of a partial transfer cannot cut short its final write.
+`ifdef MK3
+initial begin
+  SD_DMA_STATUSr = 1'b0;
+  SD_DMA_NEXTADDRr = 1'b0;
+end
+
+// WE that still rises at phase 7, a clock ahead of the address and the high
+// nibble. The SGB SRAM has no /CE to end its write and needs this as its WE, and
+// it times the release of the data bus before the next /CE falls.
+reg SD_DMA_WE_EARLYr = 1'b1;
+assign SD_DMA_WE_EARLY = (cyclecnt < 1025 && SD_DMA_STATUSr) ? SD_DMA_WE_EARLYr : 1'b1;
 always @(posedge CLK) begin
-  if(SD_DMA_EN_rising || !SD_DMA_STATUSr || clkcnt == 3'h0)
+  if(SD_DMA_STATUSr) begin
+    if(clkcnt == 3'h7)
+      SD_DMA_WE_EARLYr <= 1'b1;
+    else if(clkcnt == 3'h2 && cyclecnt>=SD_DMA_STARTr && cyclecnt < SD_DMA_ENDr)
+      SD_DMA_WE_EARLYr <= 1'b0;
+  end
+end
+`else
+assign SD_DMA_WE_EARLY = SD_DMA_SRAM_WE;
+`endif
+
+// Select memory at phase 0 and deselect it at phase 7. psram_ce turns this into
+// /CE half a clock later, for 7 clocks low and 1 high. /CE rises first and ends
+// the write; WE, the address and the high nibble change at phase 0, half a clock
+// after /CE rises and half a clock before it falls again. Qualify at phase 0 so
+// the nibble counter reaching the end of a partial transfer cannot cut short
+// its final write.
+always @(posedge CLK) begin
+  if(SD_DMA_EN_rising || !SD_DMA_STATUSr || clkcnt == 3'h7)
     SD_DMA_SRAM_ACTIVEr <= 1'b0;
-  else if(clkcnt == 3'h1)
+  else if(clkcnt == 3'h0)
     SD_DMA_SRAM_ACTIVEr <= (cyclecnt >= SD_DMA_STARTr)
                         && (cyclecnt < SD_DMA_ENDr)
                         && (cyclecnt < 11'd1025);
@@ -146,16 +172,24 @@ end
 
 // we have 8 clk cycles to complete one RAM write
 // (4 clk cycles per SD_CLK; 2 SD_CLK cycles per byte)
+// Mk.II has a static /CE, so WE ends the write there, ahead of the address.
 always @(posedge CLK) begin
   if(SD_DMA_STATUSr) begin
     case(clkcnt[2:0])
       3'h0: begin
         SD_DMA_SRAM_DATAr[7:4] <= SD_DAT;
+`ifdef MK3
+        SD_DMA_NEXTADDRr <= 1'b0;
+        SD_DMA_SRAM_WEr <= 1'b1;
+`else
         if(cyclecnt>SD_DMA_STARTr && cyclecnt <= SD_DMA_ENDr) SD_DMA_NEXTADDRr <= 1'b1;
+`endif
       end
+`ifndef MK3
       3'h1: begin
         SD_DMA_NEXTADDRr <= 1'b0;
-    end
+      end
+`endif
       3'h2: if(cyclecnt>=SD_DMA_STARTr && cyclecnt < SD_DMA_ENDr) SD_DMA_SRAM_WEr <= 1'b0;
       // low nibble moved up from 3'h4 (4th tick coincides with SD_CLK and data
       // was sometimes invalid)
@@ -164,8 +198,13 @@ always @(posedge CLK) begin
 //  3'h4:
 //  3'h5:
 //  3'h6:
+`ifdef MK3
+      3'h7:
+        if(cyclecnt>SD_DMA_STARTr && cyclecnt <= SD_DMA_ENDr) SD_DMA_NEXTADDRr <= 1'b1;
+`else
       3'h7:
         SD_DMA_SRAM_WEr <= 1'b1;
+`endif
     endcase
   end
 end

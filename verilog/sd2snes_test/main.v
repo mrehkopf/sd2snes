@@ -519,7 +519,6 @@ psram_ce psram_ce(
               | ((MCU_RD_PENDr | MCU_WR_PENDr) & ~MCU_RAMSEL)),
   .SD_DMA_TO_ROM(SD_DMA_TO_ROM),
   .SD_DMA_SRAM_ACTIVE(SD_DMA_SRAM_ACTIVE),
-  .SD_WRITE_N(SD_DMA_SRAM_WE),
   .ROM_1CE(ROM_1CE),
   .ROM_2CE(ROM_2CE)
 );
