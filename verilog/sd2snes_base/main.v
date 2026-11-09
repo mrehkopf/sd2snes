@@ -268,7 +268,8 @@ always @(posedge CLK2) begin
   end
   else begin
     SNES_SNOOPPARD_end <= SNES_SNOOPPARD_count == 4;
-    SNES_SNOOPPAWR_end <= SNES_SNOOPPAWR_count == 4;
+    // In a DMA from WRAM, data lines falling together reach the FPGA about 75 ns after /PAWR falls
+    SNES_SNOOPPAWR_end <= (SNES_SNOOPPAWR_count == 4 & SNES_READ) | (SNES_SNOOPPAWR_count == 6);
     SNES_SNOOPRD_end <= SNES_SNOOPRD_count == 4;
     SNES_SNOOPWR_end <= SNES_SNOOPWR_count == 4;
   end
