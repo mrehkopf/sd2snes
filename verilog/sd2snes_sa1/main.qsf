@@ -990,4 +990,4 @@ set_global_assignment -name SIGNALTAP_FILE stp1.stp
 set_global_assignment -name SLD_FILE db/stp1_auto_stripped.stp
 set_global_assignment -name PLACEMENT_EFFORT_MULTIPLIER 2.0
 set_global_assignment -name ROUTER_EFFORT_MULTIPLIER 2.0
-set_global_assignment -name SEED 2
+set_global_assignment -name SEED 4

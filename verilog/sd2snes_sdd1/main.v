@@ -583,11 +583,11 @@ parameter ST_R213F_HOLD      = 4'b1000;
 reg [7:0] r213fr;
 reg r213f_forceread;
 reg [2:0] r213f_delay;
-reg [1:0] r213f_state;
+reg [3:0] r213f_state;
 initial r213fr = 8'h55;
-initial r213f_forceread = 0;
-initial r213f_state = 2'b01;
-initial r213f_delay = 3'b000;
+initial r213f_forceread = 1;
+initial r213f_state = ST_R213F_ARMED;
+initial r213f_delay = 3'b001;
 
 reg [7:0] r2100r = 0;
 reg r2100_forcewrite = 0;
@@ -624,9 +624,9 @@ always @(posedge CLK2) begin
 end
 
 // data from FPGA to SNES CPU when it is reading
-assign SNES_DATA = (r213f_enable & ~SNES_PARD & ~r213f_forceread) ? r213fr
+assign SNES_DATA = (r213f_enable & ~SNES_PARD) ? (r213f_forceread ? 8'bZ : r213fr)
                    :(r2100_enable & ~SNES_PAWR & r2100_forcewrite) ? r2100r
-                   :(~SNES_READ ^ (r213f_forceread & r213f_enable & ~SNES_PARD)) ?
+                   :~SNES_READ ?
               ( msu_enable ? MSU_SNES_DATA_OUT
               :(cheat_hit & ~feat_cmd_unlock) ? cheat_data_out
               :((snescmd_unlock | feat_cmd_unlock) & snescmd_enable) ? snescmd_dout
