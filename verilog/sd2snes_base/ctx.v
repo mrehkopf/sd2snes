@@ -580,16 +580,53 @@ always @(posedge clkin) begin
 end
 
 // assign outputs
+`ifdef MK3
+// one more entry: an event that finds the bus request taken waits here
+reg Q_VALID = 1'b0;
+reg Q_OVERFLOW = 1'b0;   // a pulse: an event was lost
+reg [23:0] Q_ADDR = 24'h0;
+reg [15:0] Q_DATA = 16'h0;
+reg Q_WORD = 1'b0;
+always @(posedge clkin) begin
+  Q_OVERFLOW <= 1'b0;
+  if(BUS_RDY & Q_VALID) begin
+    if(REQ) begin
+      Q_ADDR <= ADDR;
+      Q_DATA <= DATA;
+      Q_WORD <= WORD;
+    end
+    else Q_VALID <= 1'b0;
+  end
+  else if(REQ & ~BUS_RDY) begin
+    if(Q_VALID) Q_OVERFLOW <= 1'b1;
+    else begin
+      Q_VALID <= 1'b1;
+      Q_ADDR <= ADDR;
+      Q_DATA <= DATA;
+      Q_WORD <= WORD;
+    end
+  end
+end
+assign BUS_WRQ = (REQ | Q_VALID) & BUS_RDY;
+assign ROM_ADDR[23:0] = Q_VALID ? Q_ADDR : ADDR[23:0];
+assign ROM_DATA[15:0] = Q_VALID ? Q_DATA : DATA[15:0];
+assign ROM_WORD_ENABLE = Q_VALID ? Q_WORD : WORD;
+`else
 assign BUS_WRQ = REQ & BUS_RDY;
 assign ROM_ADDR[23:0] = ADDR[23:0];
 assign ROM_DATA[15:0] = DATA[15:0];
 assign ROM_WORD_ENABLE = WORD;
+`endif
 
 // TODO: figure out if we need WRAM and other non-PA reads
 //assign OE_RD_ENABLE = IS_CPUREG_READ_ADDR;
 assign OE_WR_ENABLE = (IS_WRAM_SHADOW_ADDR_r || IS_WRAM_BANK_ADDR_r || CPUREG_WRITE_ADDR_r || IS_MISC_ADDR_r);
 assign OE_PAWR_ENABLE = (IS_WRAM_PA_ADDR_r || IS_PAWR_r || IS_APU_PORT_ADDR_r || PPUREG_WRITE_ADDR_r);
 assign OE_PARD_ENABLE = (IS_APU_PORT_ADDR_r || PPUREG_READ_ADDR_r);
+`ifdef MK3
+assign DBG = Q_OVERFLOW;
+`else
 assign DBG = |CPUREG_STATE;
+`endif
 
 endmodule
