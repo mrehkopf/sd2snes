@@ -132,15 +132,18 @@ resethook: ; EMULATION MODE
   stz $4200
   dex
   stx $4207
-  dey
-  bmi +
+  ; none may be left on NTSC consoles, at least 21 must be found on PAL consoles:
+  ; the firmware patches the limit and the branch there (init() in src/memory.c)
+resethook_check:
+  cpy #$01
+  bcc +
   ; perform reset
   lda #CMD_RESET_LOOP_FAIL
   sta @l MCU_CMD
 - bra -
   ; clean up state
 + inx
-  iny
+  ldy #$00
 resethook_skip:
   lda #CMD_RESET_LOOP_PASS
   sta @l MCU_CMD
@@ -197,6 +200,7 @@ ss_stubs_end:
 .cerror ss_stubs_end > BRAM_SS_STUBS_END, format("savestate stubs overlap NMI_PAD: $%02x bytes, $%02x available", ss_stubs_end - BRAM_SS_STUBS, BRAM_SS_STUBS_END - BRAM_SS_STUBS)
 
 .cerror resethook - nmihook != BRAM_RESET_HOOK - BRAM_PAYLOAD, format("resethook must be at BRAM_RESET_HOOK (offset $%02x), but is at offset $%02x", BRAM_RESET_HOOK - BRAM_PAYLOAD, resethook - nmihook)
+.cerror resethook_check - nmihook != BRAM_RESET_CHECK - BRAM_PAYLOAD, format("resethook_check must be at BRAM_RESET_CHECK (offset $%02x), but is at offset $%02x", BRAM_RESET_CHECK - BRAM_PAYLOAD, resethook_check - nmihook)
 .cerror nmihook_end - nmihook > NMI_WRAM_CHEATS - BRAM_PAYLOAD, format("nmihook overlaps NMI_WRAM_CHEATS: $%02x bytes, $%02x available", nmihook_end - nmihook, NMI_WRAM_CHEATS - BRAM_PAYLOAD)
 
 ; The FPGA's in-game hook logic (cheat.v) patches the offsets of the three

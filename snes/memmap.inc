@@ -29,6 +29,7 @@ SAVED_SP                    = $002AFB
 BRAM_PAYLOAD                = $002A10
 BRAM_RETURN_VECTOR          = $002A6C
 BRAM_RESET_HOOK             = $002A7D
+BRAM_RESET_CHECK            = $002AAD   ; cpy + bcc in the reset hook (src/snes.h SNESCMD_RESET_CHECK)
 NMI_WRAM_CHEATS             = $002AD8
 BRAM_SS_STUBS               = $002BB3   ; savestate entry/exit stubs (src/snes.h SNESCMD_SS_STUBS)
 BRAM_SS_STUBS_END           = $002BF0

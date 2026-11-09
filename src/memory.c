@@ -236,6 +236,24 @@ uint16_t sram_writeblock(void* buf, uint32_t addr, uint16_t size) {
 }
 
 char current_filename[258];
+/* SNES master clock: NTSC consoles run at 21.477 MHz, PAL consoles at 21.281 MHz */
+#define SYSCLK_MIN      (21000000)
+#define SYSCLK_PAL_MAX  (21379000)
+#define SYSCLK_MAX      (21700000)
+
+/* opcode and error count for the reset hook's clock phase check on PAL consoles */
+#define RESET_CHECK_BCS       (0xb0)
+#define RESET_CHECK_PAL_COUNT (21)
+
+static uint32_t snes_sysclk;  /* last plausible measurement, 0 = none yet */
+
+/* The core measures for one second after it is configured, so read the clock
+   while the running core has had that time: before it is replaced. */
+static void snes_sysclk_update(void) {
+  uint32_t sysclk = get_snes_sysclk();
+  if(sysclk >= SYSCLK_MIN && sysclk <= SYSCLK_MAX) snes_sysclk = sysclk;
+}
+
 uint32_t load_rom(uint8_t* filename, uint32_t base_addr, uint8_t flags) {
   UINT bytes_read;
   DWORD filesize;
@@ -308,6 +326,7 @@ uint32_t load_rom(uint8_t* filename, uint32_t base_addr, uint8_t flags) {
     while(snes_get_mcu_cmd() != SNES_CMD_FPGA_RECONF);
     printf("OK.\n");
   }
+  snes_sysclk_update();
   if(romprops.fpga_conf || (flags & LOADROM_WITH_FPGA)) {
     const uint8_t *fpga_conf = romprops.fpga_conf ? romprops.fpga_conf : FPGA_BASE;
     printf("reconfigure FPGA with %s...\n", fpga_conf);
@@ -552,7 +571,14 @@ void assert_reset() {
 
 void init(uint8_t *filename) {
   snescmd_prepare_nmihook();
-  if (CFG.reset_patch) snescmd_writebyte(0, SNESCMD_RESET_HOOK+1);
+  if (CFG.reset_patch) {
+    snescmd_writebyte(0, SNESCMD_RESET_HOOK+1);
+    printf("SNES master clock: %lu Hz\n", snes_sysclk);
+    if(snes_sysclk && snes_sysclk <= SYSCLK_PAL_MAX) {
+      snescmd_writebyte(RESET_CHECK_PAL_COUNT, SNESCMD_RESET_CHECK+1);
+      snescmd_writebyte(RESET_CHECK_BCS, SNESCMD_RESET_CHECK+2);
+    }
+  }
   cheat_yaml_load(filename);
 // XXX    cheat_yaml_save(filename);
   cheat_program();

@@ -91,6 +91,7 @@
 #define SNESCMD_MCU_PARAM            (0x2a04)
 #define SNESCMD_INGAME_HOOK          (0x2a10)
 #define SNESCMD_RESET_HOOK           (0x2a7d)
+#define SNESCMD_RESET_CHECK          (0x2aad) /* cpy #$01 + bcc in the reset hook (snes/memmap.inc BRAM_RESET_CHECK) */
 #define SNESCMD_WRAM_CHEATS          (0x2ad8)
 #define SNESCMD_NMI_RESET            (0x2ba0)
 #define SNESCMD_NMI_RESET_TO_MENU    (0x2ba2)
