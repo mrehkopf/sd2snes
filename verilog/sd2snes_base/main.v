@@ -284,17 +284,7 @@ end
 
 wire SD_DMA_TO_ROM;
 wire free_slot = (SNES_cycle_end | free_strobe) & ~SD_DMA_TO_ROM;
-`ifdef MK2
 wire MCU_ROM_ACCESS_SLOT = 1'b1;
-`endif
-`ifdef MK3
-// constrain Mk3 MCU access to non-ROM SNES cycles; the current time sharing
-// does not leave enough time for the /CE recovery pulse and a second PSRAM cycle
-// between SNES cycles
-// TODO: fully synchronized time sharing that does not acquire PSRAM for the entire
-// SNES cycle.
-wire MCU_ROM_ACCESS_SLOT = SNES_DEADr | free_strobe;
-`endif
 
 wire ROM_HIT;
 
@@ -401,12 +391,20 @@ parameter ST_DMA_RD_ADDR = 11'b00010000000;
 parameter ST_DMA_RD_END  = 11'b00100000000;
 parameter ST_DMA_WR_ADDR = 11'b01000000000;
 parameter ST_DMA_WR_END  = 11'b10000000000;
+`ifdef MK3
+parameter ST_SNES_ADDR   = 13'b0100000000000;
+parameter ST_SNES_END    = 13'b1000000000000;
+`endif
 
 parameter SNES_DEAD_TIMEOUT = 17'd96000; // 1ms
 
 parameter ROM_CYCLE_LEN = 4'd7;
 
+`ifdef MK3
+reg [12:0] STATE;
+`else
 reg [10:0] STATE;
+`endif
 initial STATE = ST_IDLE;
 
 assign SRTC_SNES_DATA_IN = BUS_DATA[3:0];
@@ -830,6 +828,101 @@ always @(posedge CLK2) begin
   end
 end
 
+`ifdef MK3
+// SNES reads don't wait for the CPU clock: a read starts once the address has
+// settled and its data stays in SPEC_DATAr, so the SNES needs the PSRAM for that
+// read only. A SNES write takes the PSRAM once /WR is low, cutting short a read of
+// the same address, and its byte goes into SPEC_DATAr too. Writable BS-X flash
+// keeps the whole high phase, see psram_ce.
+wire SPEC_BUSY = |(STATE & (ST_SNES_ADDR | ST_SNES_END));
+reg SPEC_WRr = 1'b0;
+reg [23:0] SPEC_ADDRr = 24'h0;
+reg [15:0] SPEC_DATAr = 16'h0;
+reg SPEC_VALIDr = 1'b0;
+wire SPEC_HIT = ROM_HIT & ~IS_FLASHWR & ~loop_enable;
+
+// settled: three equal samples, ending with the two that MAPPED_SNES_ADDR uses
+reg addr_eq_r = 1'b0;
+reg addr_eq_rr = 1'b0;
+reg [3:0] addr_run_r = 4'h0;
+always @(posedge CLK2) begin
+  addr_eq_r <= (SNES_ADDRr[3] == SNES_ADDRr[2]) & (SNES_ROMSELr[3] == SNES_ROMSELr[2]);
+  addr_eq_rr <= addr_eq_r;
+  if(~addr_eq_r) addr_run_r <= 4'h0;
+  else if(~&addr_run_r) addr_run_r <= addr_run_r + 1'b1;
+end
+wire addr_settled = addr_eq_r & addr_eq_rr;
+
+// CPU clock with two equal samples per edge, and the clocks since that edge
+reg clk_q = 1'b0;
+reg [3:0] clk_cnt = 4'hf;
+always @(posedge CLK2) begin
+  if((SNES_CPU_CLKr[1:0] == 2'b11) & ~clk_q) begin
+    clk_q <= 1'b1;
+    clk_cnt <= 4'h0;
+  end else if((SNES_CPU_CLKr[1:0] == 2'b00) & clk_q) begin
+    clk_q <= 1'b0;
+    clk_cnt <= 4'h0;
+  end else if(~&clk_cnt) clk_cnt <= clk_cnt + 1'b1;
+end
+
+// /RD or /WR low on two samples. A cycle has only one of them, so once /RD is low
+// no SNES write can follow in this cycle.
+wire spec_rd_seen = ~(SNES_READr[2] | SNES_READr[1]) & SNES_WRITE;
+wire spec_wr_seen = ~(SNES_WRITEr[2] | SNES_WRITEr[1]);
+
+// CPU cycles in a row without a strobe. Internal cycles come in twos at most, so four
+// mean WAI or STP, which show no /RD to open a slot with at a writable address. The CPU
+// clock and the address keep going while they wait. A strobe clears this at once: by 5
+// clocks into the high phase a cycle that uses the bus has cleared it, and the late /WR
+// of a DMA from the B bus follows /PARD.
+reg [2:0] spec_quiet_r = 3'd0;
+always @(posedge CLK2) begin
+  if(~SNES_READ | ~SNES_WRITE | ~SNES_PARD | ~SNES_PAWR) spec_quiet_r <= 3'd0;
+  else if((SNES_CPU_CLKr[1:0] == 2'b00) & clk_q & ~spec_quiet_r[2]) spec_quiet_r <= spec_quiet_r + 1'b1;
+end
+wire spec_quiet = spec_quiet_r[2] & (clk_cnt >= 4'd5);
+
+// the address is stable long before these are used, so they can be a clock late
+reg spec_writable_r = 1'b0;
+reg spec_tag_r = 1'b0;
+reg SNES_WR_RQr = 1'b0;
+
+// late in the high phase only an address that has lasted may replace the latch,
+// and at a writable address only once the cycle is known to be a read. If another
+// owner wrote the latched word the CPU keeps the old byte for this cycle, and the
+// word is read again only if the address still hasn't moved late in the low phase:
+// a read of the old address would make the next one too late.
+wire spec_window = ~clk_q | (clk_cnt <= 4'd4) | (addr_run_r >= 4'd7);
+wire spec_tag_hit = (SPEC_ADDRr == MAPPED_SNES_ADDR);
+wire spec_ready = addr_settled & SPEC_HIT & spec_window & ~SNES_DEADr & ~SD_DMA_TO_ROM
+                  & (~clk_q | ~spec_writable_r | spec_rd_seen);
+wire SPEC_NEW = spec_ready & (~spec_tag_hit | (~SPEC_VALIDr & ~clk_q & (clk_cnt >= 4'd9)));
+always @(posedge CLK2) begin
+  spec_writable_r <= IS_WRITABLE;
+  spec_tag_r <= spec_tag_hit;
+  SNES_WR_RQr <= SPEC_HIT & IS_WRITABLE & SNES_CPU_CLK & spec_wr_seen & ~SNES_DEADr & ~SD_DMA_TO_ROM;
+end
+
+// other owners: early in the high phase, at a writable address only in a read cycle
+// or a CPU halt, and in the low phase once the address has settled off the PSRAM
+wire SNES_PSRAM_HIT = ROM_HIT & ~loop_enable;
+wire SPEC_SLOT = ~SD_DMA_TO_ROM &
+                 ( (clk_q & (clk_cnt <= 4'd10) & (~SNES_PSRAM_HIT | (SPEC_HIT & (~spec_writable_r | spec_rd_seen | spec_quiet))))
+                 | (~clk_q & (clk_cnt >= 4'd8) & (clk_cnt <= 4'd11) & addr_settled & ~SNES_PSRAM_HIT));
+
+// second idle clock: psram_ce's recovery pulse is over, the next read gets its full window
+reg spec_idle_r = 1'b0;
+always @(posedge CLK2) spec_idle_r <= (STATE == ST_IDLE);
+
+wire [7:0] SNES_ROM_DOUT = SPEC_HIT
+                           ? (SPEC_BUSY ? (SPEC_ADDRr[0] ? ROM_DATA[7:0] : ROM_DATA[15:8])
+                                        : (SPEC_ADDRr[0] ? SPEC_DATAr[7:0] : SPEC_DATAr[15:8]))
+                           : (ROM_ADDR0 ? ROM_DATA[7:0] : ROM_DATA[15:8]);
+// a SNES write must not fight whoever has the bus in the high phase
+wire SNES_ROMDATA_DRIVE = (SPEC_WRr | (ROM_HIT & ~loop_enable & ~SPEC_HIT)) & ~SNES_WRITE;
+`endif
+
 assign SNES_DATA = (r213f_enable & ~SNES_PARD) ? (r213f_forceread ? 8'bZ : r213fr)
                    :(r2100_enable & ~SNES_PAWR & r2100_forcewrite) ? r2100r
                    :(((~SNES_READ & ((~SNES_SNOOPPAWR_DATA_OE & ~SNES_SNOOPPARD_DATA_OE) | ~SNES_ROMSEL_EARLY)))
@@ -842,7 +935,11 @@ assign SNES_DATA = (r213f_enable & ~SNES_PARD) ? (r213f_forceread ? 8'bZ : r213f
                                   // put spinloop below cheat so we don't overwrite jmp target after NMI
                                   :loop_enable ? loop_data
                                   :((snescmd_unlock | feat_cmd_unlock | map_snescmd_rd_unlock_r) & snescmd_enable) ? snescmd_dout
+`ifdef MK3
+                                  :SNES_ROM_DOUT
+`else
                                   :(ROM_ADDR0 ? ROM_DATA[7:0] : ROM_DATA[15:8])
+`endif
                                   ) : 8'bZ;
 
 reg [3:0] ST_MEM_DELAYr;
@@ -947,21 +1044,21 @@ pll snes_pll(
 );
 
 wire ROM_CHIP;
-assign ROM_CHIP   = (SD_DMA_TO_ROM) ? MCU_ADDR[23]   : CTX_HIT ? CTX_ROM_ADDRr[23]   : DMA_HIT ? DMA_ROM_ADDRr[23]   : MCU_HIT ? ROM_ADDRr[23]   : MAPPED_SNES_ADDR[23];
-assign ROM_ADDR   = (SD_DMA_TO_ROM) ? MCU_ADDR[22:1] : CTX_HIT ? CTX_ROM_ADDRr[22:1] : DMA_HIT ? DMA_ROM_ADDRr[22:1] : MCU_HIT ? ROM_ADDRr[22:1] : MAPPED_SNES_ADDR[22:1];
-assign ROM_ADDR0  = (SD_DMA_TO_ROM) ? MCU_ADDR[0]    : CTX_HIT ? CTX_ROM_ADDRr[0]    : DMA_HIT ? DMA_ROM_ADDRr[0]    : MCU_HIT ? ROM_ADDRr[0]    : MAPPED_SNES_ADDR[0];
+assign ROM_CHIP   = (SD_DMA_TO_ROM) ? MCU_ADDR[23]   : SPEC_BUSY ? SPEC_ADDRr[23]   : CTX_HIT ? CTX_ROM_ADDRr[23]   : DMA_HIT ? DMA_ROM_ADDRr[23]   : MCU_HIT ? ROM_ADDRr[23]   : MAPPED_SNES_ADDR[23];
+assign ROM_ADDR   = (SD_DMA_TO_ROM) ? MCU_ADDR[22:1] : SPEC_BUSY ? SPEC_ADDRr[22:1] : CTX_HIT ? CTX_ROM_ADDRr[22:1] : DMA_HIT ? DMA_ROM_ADDRr[22:1] : MCU_HIT ? ROM_ADDRr[22:1] : MAPPED_SNES_ADDR[22:1];
+assign ROM_ADDR0  = (SD_DMA_TO_ROM) ? MCU_ADDR[0]    : SPEC_BUSY ? SPEC_ADDRr[0]    : CTX_HIT ? CTX_ROM_ADDRr[0]    : DMA_HIT ? DMA_ROM_ADDRr[0]    : MCU_HIT ? ROM_ADDRr[0]    : MAPPED_SNES_ADDR[0];
 
 
 assign ROM_ZZ = 1'b1;
 psram_ce psram_ce(
   .CLK(CLK2),
   .ROM_CHIP(ROM_CHIP),
-  .SNES_REQUEST(ROM_HIT & ~loop_enable),
+  .SNES_REQUEST(ROM_HIT & ~loop_enable & ~SPEC_HIT),
   .SNES_CYCLE_START_EARLY(SNES_cycle_start_early),
   .SNES_CYCLE_START(SNES_cycle_start),
   .SNES_CYCLE_END(SNES_cycle_end),
   .SNES_DEAD(SNES_DEADr),
-  .OTHER_ACTIVE(CTX_HIT | DMA_HIT | MCU_HIT),
+  .OTHER_ACTIVE(CTX_HIT | DMA_HIT | MCU_HIT | SPEC_BUSY),
   .SD_DMA_TO_ROM(SD_DMA_TO_ROM),
   .SD_DMA_SRAM_ACTIVE(SD_DMA_SRAM_ACTIVE),
   .SD_WRITE_N(SD_DMA_SRAM_WE),
@@ -1057,7 +1154,11 @@ always @(posedge CLK2) begin
 end
 
 always @(posedge CLK2) begin
+`ifdef MK3
+  CTX_DINr <= SNES_ROM_DOUT;
+`else
   CTX_DINr <= (ROM_ADDR0 ? ROM_DATA[7:0] : ROM_DATA[15:8]);
+`endif
   CTX_DIRr <= SNES_DATABUS_DIR;
 end
 
@@ -1067,7 +1168,21 @@ always @(posedge CLK2) begin
   case(STATE)
     ST_IDLE: begin
       STATE <= ST_IDLE;
+`ifdef MK3
+      if(~spec_idle_r) begin
+      end
+      else if(SNES_WR_RQr) begin
+        STATE <= ST_SNES_ADDR;
+        SPEC_WRr <= 1'b1;
+      end
+      else if(SPEC_NEW) begin
+        STATE <= ST_SNES_ADDR;
+        ST_MEM_DELAYr <= ROM_CYCLE_LEN + 1'b1;
+      end
+      else if(SPEC_SLOT | SNES_DEADr) begin
+`else
       if(free_slot | SNES_DEADr) begin
+`endif
         if(CTX_WR_PENDr) begin
           STATE <= ST_CTX_WR_ADDR;
           ST_MEM_DELAYr <= ROM_CYCLE_LEN;
@@ -1089,6 +1204,32 @@ always @(posedge CLK2) begin
         end
       end
     end
+`ifdef MK3
+    ST_SNES_ADDR: begin
+      STATE <= ST_SNES_ADDR;
+      if(SPEC_WRr) begin
+        if(~SNES_WRITE & SNES_CPU_CLK) begin
+          if(SPEC_ADDRr[0]) SPEC_DATAr[7:0] <= SNES_DATAr[0];
+          else SPEC_DATAr[15:8] <= SNES_DATAr[0];
+        end
+        if(SNES_WRITE | (SNES_CPU_CLKr[2:1] == 2'b00)) begin
+          STATE <= ST_SNES_END;
+          SPEC_WRr <= 1'b0;
+        end
+      end
+      else begin
+        SPEC_DATAr <= ROM_DATA;
+        if(SNES_WR_RQr & spec_tag_r) SPEC_WRr <= 1'b1;
+        else begin
+          ST_MEM_DELAYr <= ST_MEM_DELAYr - 1;
+          if(ST_MEM_DELAYr == 0) STATE <= ST_SNES_END;
+        end
+      end
+    end
+    ST_SNES_END: begin
+      STATE <= ST_IDLE;
+    end
+`endif
     ST_MCU_RD_ADDR: begin
       STATE <= ST_MCU_RD_ADDR;
       ST_MEM_DELAYr <= ST_MEM_DELAYr - 1;
@@ -1122,6 +1263,42 @@ always @(posedge CLK2) begin
     end
   endcase
 end
+
+`ifdef MK3
+wire spec_wr = CTX_WR_HIT | DMA_WR_HIT | MCU_WR_HIT | (ROM_HIT & ~loop_enable & ~SPEC_HIT & ~SNES_WRITE);
+wire [23:0] spec_wr_addr = CTX_WR_HIT ? CTX_ROM_ADDRr
+                           : DMA_WR_HIT ? DMA_ROM_ADDRr
+                           : MCU_WR_HIT ? ROM_ADDRr
+                           : MAPPED_SNES_ADDR;
+always @(posedge CLK2) begin
+  // the tag only changes when it differs, so its load doesn't need the compare
+  if((STATE == ST_IDLE) & spec_idle_r & (SNES_WR_RQr | spec_ready)) SPEC_ADDRr <= MAPPED_SNES_ADDR;
+  if((STATE == ST_IDLE) & spec_idle_r & (SNES_WR_RQr | SPEC_NEW)) SPEC_VALIDr <= 1'b0;
+  else if(STATE == ST_SNES_END) SPEC_VALIDr <= 1'b1;
+  // a write to the latched word makes the next read go to the PSRAM again
+  if(SD_DMA_TO_ROM | (spec_wr & (spec_wr_addr[23:1] == SPEC_ADDRr[23:1]))) SPEC_VALIDr <= 1'b0;
+end
+
+`ifdef PSRAM_DEBUG_PINS
+// test build: PM6 is /CE of either chip for the bus captures. PN6 goes high and stays
+// when the CPU samples a PSRAM byte the latch doesn't hold, or the CTX queue overflows.
+// An SD DMA may hold the bus through several CTX events: the firmware loads a ROM while
+// the menu polls $4212, and those events don't matter, so they don't count.
+reg spec_miss_r = 1'b0;
+reg ctx_lost_r = 1'b0;
+always @(posedge CLK2) begin
+  if(SNES_reset_strobe) spec_miss_r <= 1'b0;
+  else if(SNES_cycle_end & ~SNES_READr[2] & SPEC_HIT & (~spec_tag_r | |(STATE & ST_SNES_ADDR)))
+    spec_miss_r <= 1'b1;
+end
+always @(posedge CLK2) begin
+  if(SNES_reset_strobe) ctx_lost_r <= 1'b0;
+  else if(CTX_DBG & ~SD_DMA_TO_ROM) ctx_lost_r <= 1'b1;
+end
+assign PM6_out = ROM_1CE & ROM_2CE;
+assign PN6_out = spec_miss_r | ctx_lost_r;
+`endif
+`endif
 
 /***********************
  * R213F read patching *
@@ -1200,7 +1377,11 @@ assign ROM_DATA[7:0] = (ROM_ADDR0 || (!SD_DMA_TO_ROM && CTX_HIT && CTX_ROM_WORDr
                        ?(SD_DMA_TO_ROM ? (!MCU_WRITE_1 ? MCU_DOUT : 8'bZ)
                                        : CTX_WR_HIT ? CTX_ROM_DATAr[15:8]
                                        : DMA_WR_HIT ? DMA_ROM_DATAr[15:8]
+`ifdef MK3
+                                       : SNES_ROMDATA_DRIVE ? SNES_DATA
+`else
                                        : (ROM_HIT & ~loop_enable & ~SNES_WRITE) ? SNES_DATA
+`endif
                                        : MCU_WR_HIT ? MCU_DOUT : 8'bZ
                         )
                        :8'bZ;
@@ -1209,7 +1390,11 @@ assign ROM_DATA[15:8] = ROM_ADDR0 ? 8'bZ
                         :(SD_DMA_TO_ROM ? (!MCU_WRITE_1 ? MCU_DOUT : 8'bZ)
                                         : CTX_WR_HIT ? CTX_ROM_DATAr[7:0]
                                         : DMA_WR_HIT ? DMA_ROM_DATAr[7:0]
+`ifdef MK3
+                                        : SNES_ROMDATA_DRIVE ? SNES_DATA
+`else
                                         : (ROM_HIT & ~loop_enable & ~SNES_WRITE) ? SNES_DATA
+`endif
                                         : MCU_WR_HIT ? MCU_DOUT
                                         : 8'bZ
                          );
@@ -1218,7 +1403,12 @@ assign ROM_WE = SD_DMA_TO_ROM
                 ? MCU_WRITE
                 : CTX_WE_HIT ? 1'b0
                 : DMA_WE_HIT ? 1'b0
+`ifdef MK3
+                : SPEC_WRr ? (SNES_WRITE | ~SNES_CPU_CLK)
+                : (ROM_HIT & ~loop_enable & IS_FLASHWR & SNES_CPU_CLK) ? SNES_WRITE
+`else
                 : (ROM_HIT & ~loop_enable & (IS_WRITABLE | IS_FLASHWR) & SNES_CPU_CLK) ? SNES_WRITE
+`endif
                 : MCU_WE_HIT ? 1'b0
                 : 1'b1;
 
