@@ -155,68 +155,84 @@ always @(posedge clkin) begin
   end
 end
 
-parameter ST0_IDLE  = 10'b1000000000;
-parameter ST1_COMB1 = 10'b0000000001;
-parameter ST2_COMB2 = 10'b0000000010;
-parameter ST3_COMB3 = 10'b0000000100;
-parameter ST4_INT1  = 10'b0000010000;
-parameter ST5_INT2  = 10'b0000100000;
-parameter ST6_INT3  = 10'b0001000000;
+// 3-stage CIC interpolator (x16) through one adder, one lane (channel) at a
+// time. The words that persist between strobes (ci0-2, co2, io0-2 of each
+// lane) live in a 16x28 LUT RAM at {lane, word}. 28 bits are the sample's 16
+// plus the filter's growth of 12: the sums may wrap there, bits 27:12 come out
+// the same. Strobes are at least ~120 clocks apart; a comb strobe takes 15
+// clocks, an integrator strobe 9.
+//   op 0-2: comb stages, acc = x - ci[n], ci[n] = x (x: the sample, then acc)
+//   op 3:   co2 = acc
+//   op 4:   acc = co2 (integrator strobe)
+//   op 5-7: integrator stages, acc = io[n] = acc + io[n]
+// The clock after a strobe takes both samples from the buffer. The RAM
+// address and the operand selects are registers set together with the op,
+// so a step is RAM read, adder and RAM write.
+reg [27:0] cic_mem[15:0];
+reg [27:0] cic_acc;
+reg [2:0] cic_op = 3'd0;
+reg cic_lane = 1'b0;
+reg cic_busy = 1'b0;
+reg cic_load = 1'b0;            // take the samples, then start
+reg cic_comb = 1'b0;
+reg [15:0] cic_in_lo, cic_in_hi;
+reg [4:0] cic_clr = 5'h00;      // RAM clear after reset while bit 4 is set
+reg [3:0] cic_addr = 4'h0;
+reg cic_x_smp = 1'b0, cic_x_zero = 1'b0, cic_add = 1'b0;
+reg [15:0] cic_out_lo = 16'h0000, cic_out_hi = 16'h0000;
 
-reg [63:0] ci[2:0], co[2:0], io[2:0];
-reg [9:0] cicstate = 10'h200;
-wire [63:0] bufi = {{16{dac_data[31]}}, dac_data[31:16], {16{dac_data[15]}}, dac_data[15:0]};
+wire cic_last = (cic_op == 3'd7);
+wire [2:0] cic_op_next = (cic_load | cic_last) ? (cic_comb ? 3'd0 : 3'd4)
+                       : (cic_op == 3'd3) ? 3'd5 : cic_op + 3'd1;
+wire cic_lane_next = ~cic_load & (cic_lane | cic_last);
+wire [27:0] cic_rd = cic_mem[cic_addr];
+wire [15:0] cic_smp = cic_lane ? cic_in_hi : cic_in_lo;
+wire [27:0] cic_x = cic_x_smp ? {{12{cic_smp[15]}}, cic_smp}
+                  : cic_x_zero ? 28'h0000000
+                  : cic_acc;
+wire [27:0] cic_sum = cic_add ? cic_x + cic_rd : cic_x - cic_rd;
+wire cic_step = cic_busy & ~reset & ~cic_clr[4] & ~int_strobe;
+wire cic_we = cic_clr[4] | (cic_step & ~cic_x_zero);
+wire [27:0] cic_wdata = cic_clr[4] ? 28'h0000000 : cic_add ? cic_sum : cic_x;
+
+always @(posedge clkin) begin
+  if(cic_we) cic_mem[cic_addr] <= cic_wdata;
+end
 
 always @(posedge clkin) begin
   if(reset) begin
-    cicstate <= ST0_IDLE;
-    {ci[2], ci[1], ci[0]} <= 192'h0;
-    {co[2], co[1], co[0]} <= 192'h0;
-    {io[2], io[1], io[0]} <= 192'h0;
+    cic_busy <= 1'b0;
+    cic_load <= 1'b0;
+    cic_clr <= 5'h10;
+    cic_addr <= 4'h0;
+    cic_out_lo <= 16'h0000;
+    cic_out_hi <= 16'h0000;
+  end else if(cic_clr[4]) begin
+    cic_clr <= cic_clr + 5'h01;
+    cic_addr <= cic_addr + 4'h1;
   end else if(int_strobe) begin
-    if(comb_strobe) cicstate <= ST1_COMB1;
-    else cicstate <= ST4_INT1;
-  end else begin
-    case(cicstate)
-/****** COMB STAGES ******/
-      ST1_COMB1: begin
-        cicstate <= ST2_COMB2;
-        ci[0] <= bufi;
-        co[0][63:32] <= bufi[63:32] - ci[0][63:32];
-        co[0][31:0] <= bufi[31:0] - ci[0][31:0];
+    cic_busy <= 1'b0;
+    cic_load <= 1'b1;
+    cic_comb <= comb_strobe;
+  end else if(cic_load | cic_busy) begin
+    if(cic_load) begin
+      {cic_in_hi, cic_in_lo} <= dac_data;
+      cic_load <= 1'b0;
+      cic_busy <= 1'b1;
+    end else begin
+      if(cic_op != 3'd3) cic_acc <= cic_sum;
+      if(cic_last) begin
+        if(cic_lane) cic_out_hi <= cic_sum[27:12];
+        else cic_out_lo <= cic_sum[27:12];
+        if(cic_lane) cic_busy <= 1'b0;
       end
-      ST2_COMB2: begin
-        cicstate <= ST3_COMB3;
-        ci[1] <= co[0];
-        co[1][63:32] <= co[0][63:32] - ci[1][63:32];
-        co[1][31:0] <= co[0][31:0] - ci[1][31:0];
-      end
-      ST3_COMB3: begin
-        cicstate <= ST4_INT1;
-        ci[2] <= co[1];
-        co[2][63:32] <= co[1][63:32] - ci[2][63:32];
-        co[2][31:0] <= co[1][31:0] - ci[2][31:0];
-      end
-/****** INTEGRATOR STAGES ******/
-      ST4_INT1: begin
-        io[0][63:32] <= co[2][63:32] + io[0][63:32];
-        io[0][31:0] <= co[2][31:0] + io[0][31:0];
-        cicstate <= ST5_INT2;
-      end
-      ST5_INT2: begin
-        io[1][63:32] <= io[0][63:32] + io[1][63:32];
-        io[1][31:0] <= io[0][31:0] + io[1][31:0];
-        cicstate <= ST6_INT3;
-      end
-      ST6_INT3: begin
-        io[2][63:32] <= io[1][63:32] + io[2][63:32];
-        io[2][31:0] <= io[1][31:0] + io[2][31:0];
-        cicstate <= ST0_IDLE;
-      end
-      default: begin
-        cicstate <= ST0_IDLE;
-      end
-    endcase
+    end
+    cic_op <= cic_op_next;
+    cic_lane <= cic_lane_next;
+    cic_addr <= {cic_lane_next, cic_op_next[2] ? cic_op_next - 3'd1 : cic_op_next};
+    cic_x_smp <= (cic_op_next == 3'd0);
+    cic_x_zero <= (cic_op_next == 3'd4);
+    cic_add <= cic_op_next[2];
   end
 end
 
@@ -267,7 +283,7 @@ always @(posedge clkin) begin
   end
 end
 
-wire signed [15:0] dac_data_ch = lrck ? io[2][59:44] : io[2][27:12];
+wire signed [15:0] dac_data_ch = lrck ? cic_out_hi : cic_out_lo;
 wire signed [25:0] vol_sample;
 wire signed [15:0] vol_sample_sat;
 assign vol_sample = dac_data_ch * $signed({1'b0, vol_reg});
