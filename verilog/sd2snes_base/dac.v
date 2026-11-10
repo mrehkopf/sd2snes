@@ -283,10 +283,13 @@ always @(posedge clkin) begin
   end
 end
 
-wire signed [15:0] dac_data_ch = lrck ? cic_out_hi : cic_out_lo;
-wire signed [25:0] vol_sample;
+// the product for the channel of the next clock's LRCK: a sample is loaded
+// at the LRCK edge, and finds it in a register
+wire lrck_next = cnt[8] ^ (&cnt[7:0]);
+wire signed [15:0] dac_data_ch = lrck_next ? cic_out_hi : cic_out_lo;
+reg signed [25:0] vol_sample;
 wire signed [15:0] vol_sample_sat;
-assign vol_sample = dac_data_ch * $signed({1'b0, vol_reg});
+always @(posedge clkin) vol_sample <= dac_data_ch * $signed({1'b0, vol_reg});
 assign vol_sample_sat = ((vol_sample[25:23] == 3'b000 || vol_sample[25:23] == 3'b111) ? vol_sample[23:8]
                       : vol_sample[25] ? 16'sh8000
                       : 16'sh7fff);
