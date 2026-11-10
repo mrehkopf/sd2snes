@@ -414,7 +414,7 @@ always @(posedge clkin) begin
       STATE_DOW0_1: begin
         dow_year1 <= dow_year1 + (rtc_data_r[47:44] << 1);
         dow_year100 <= dow_year100 + (rtc_data_r[55:52] << 1);
-        dow_day <= dow_day + rtc_data_r[31:28] << 1;
+        dow_day <= dow_day + (rtc_data_r[31:28] << 1);
       end
       STATE_DOW0_2: begin
         dow_year1 <= dow_year1 + (rtc_data_r[47:44] << 3);
@@ -441,8 +441,13 @@ always @(posedge clkin) begin
       end
       STATE_DOW1_0_1, STATE_DOW1_0_2, STATE_DOW1_0_3,
       STATE_DOW1_1_1, STATE_DOW1_1_2, STATE_DOW1_1_3,
-      STATE_DOW2, STATE_DOW4: begin
+      STATE_DOW2: begin
         dow_tmp <= dow_sum;
+      end
+      // takes 7 off on every clock, the last one included, while the sum
+      // is 7 or more: what is left is the remainder, 0 = Sunday
+      STATE_DOW4: begin
+        if(dow_tmp > 6) dow_tmp <= dow_sum;
       end
       STATE_DOW5: begin
         rtc_data_r[59:56] <= {1'b0, dow_tmp[2:0]};
