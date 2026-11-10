@@ -123,62 +123,41 @@ reg [7:0] flash_vendor_data[7:0];
 assign regs_out = regs_outr;
 assign reg_data_out = reg_data_outr;
 
-reg [7:0] rtc_sec, rtc_sec_pre0, rtc_sec_pre1;
-
-reg [7:0] rtc_min, rtc_min_pre0, rtc_min_pre1;
-reg [7:0] rtc_hour, rtc_hour_pre0, rtc_hour_pre1;
-reg [7:0] rtc_day, rtc_day_pre0, rtc_day_pre1;
-reg [7:0] rtc_month, rtc_month_pre0, rtc_month_pre1;
-reg [7:0] rtc_dow;
-reg [7:0] rtc_year1, rtc_year1_pre0, rtc_year1_pre1;
-reg [7:0] rtc_year100, rtc_year100_pre0, rtc_year100_pre1;
-reg [15:0] rtc_year, rtc_year_pre0, rtc_year_pre1, rtc_year_pre2;
-
-// wire [7:0] rtc_sec_pre = rtc_data[3:0] + (rtc_data[7:4] << 3) + (rtc_data[7:4] << 1);
-// wire [7:0] rtc_min_pre = rtc_data[11:8] + (rtc_data[15:12] << 3) + (rtc_data[15:12] << 1);
-// wire [7:0] rtc_hour_pre = rtc_data[19:16] + (rtc_data[23:20] << 3) + (rtc_data[23:20] << 1);
-// wire [7:0] rtc_day_pre = rtc_data[27:24] + (rtc_data[31:28] << 3) + (rtc_data[31:28] << 1);
-// wire [7:0] rtc_month_pre = rtc_data[35:32] + (rtc_data[39:36] << 3) + (rtc_data[39:36] << 1);
-// wire [7:0] rtc_dow_pre = {4'b0,rtc_data[59:56]};
-// wire [7:0] rtc_year1_pre = rtc_data[43:40] + (rtc_data[47:44] << 3) + (rtc_data[47:44] << 1);
-// wire [7:0] rtc_year100_pre = rtc_data[51:48] + (rtc_data[55:52] << 3) + (rtc_data[55:52] << 1);
-// wire [15:0] rtc_year_pre = (rtc_year100 << 6) + (rtc_year100 << 5) + (rtc_year100 << 2) + rtc_year1;
-
+// The time registers read through $218C/$2192 as binary, selected by page 1's
+// offset. One converter works on the field that offset selects, in three
+// stages: the digits, then digit pair and century, then the sum. The offset
+// moves at the end of a read of $2192 and on writes to $218F and $2192; the
+// next read starts at least five clocks later (from SNES_RD_end, and a write
+// ends well before the next cycle's /RD), and the value is ready after three.
+reg [3:0] conv_lo, conv_hi;
+reg conv_year;
+reg [7:0] conv_pair, conv_base, conv_val;
+// century and its low byte times 100: the time changes once a second
+reg [7:0] conv_century, conv_century100;
 always @(posedge clkin) begin
-  rtc_sec_pre1 <= rtc_data[3:0];
-  rtc_sec_pre0 <= rtc_sec_pre1 + (rtc_data[7:4] << 3);
-  rtc_sec <= rtc_sec_pre0 + (rtc_data[7:4] << 1);
-
-  rtc_min_pre1 <= rtc_data[11:8];
-  rtc_min_pre0 <= rtc_min_pre1 + (rtc_data[15:12] << 3);
-  rtc_min <= rtc_min_pre0 + (rtc_data[15:12] << 1);
-
-  rtc_hour_pre1 <= rtc_data[19:16];
-  rtc_hour_pre0 <= rtc_hour_pre1 + (rtc_data[23:20] << 3);
-  rtc_hour <= rtc_hour_pre0 + (rtc_data[23:20] << 1);
-  
-  rtc_day_pre1 <= rtc_data[27:24];
-  rtc_day_pre0 <= rtc_day_pre1 + (rtc_data[31:28] << 3);
-  rtc_day <= rtc_day_pre0 + (rtc_data[31:28] << 1);
-  
-  rtc_month_pre1 <= rtc_data[35:32];
-  rtc_month_pre0 <= rtc_month_pre1 + (rtc_data[39:36] << 3);
-  rtc_month <= rtc_month_pre0 + (rtc_data[39:36] << 1);
-  
-  rtc_dow <= {4'b0, rtc_data[59:56]};
-  
-  rtc_year1_pre1 <= rtc_data[43:40];
-  rtc_year1_pre0 <= rtc_year1_pre1 + (rtc_data[47:44] << 3);
-  rtc_year1 <= rtc_year1_pre0 + (rtc_data[47:44] << 1);
-  
-  rtc_year100_pre1 <= rtc_data[51:48];
-  rtc_year100_pre0 <= rtc_year100_pre1 + (rtc_data[55:52] << 3);
-  rtc_year100 <= rtc_year100_pre0 + (rtc_data[55:52] << 1);
-  
-  rtc_year_pre2 <= (rtc_year100 << 6);
-  rtc_year_pre1 <= rtc_year_pre2 + (rtc_year100 << 5);
-  rtc_year_pre0 <= rtc_year_pre1 + (rtc_year100 << 2);
-  rtc_year <= rtc_year_pre0 + rtc_year1;
+  conv_century <= rtc_data[51:48] + (rtc_data[55:52] << 3) + (rtc_data[55:52] << 1);
+  conv_century100 <= (conv_century << 6) + (conv_century << 5) + (conv_century << 2);
+end
+always @(posedge clkin) begin
+  conv_year <= 1'b0;
+  case (bs_page1_offset)
+    4: {conv_hi, conv_lo} <= 8'h03;
+    5, 6: {conv_hi, conv_lo} <= 8'h01;
+    10: {conv_hi, conv_lo} <= rtc_data[7:0];
+    11: {conv_hi, conv_lo} <= rtc_data[15:8];
+    12, 17: {conv_hi, conv_lo} <= rtc_data[23:16];
+    13: {conv_hi, conv_lo} <= {4'b0, rtc_data[59:56]};
+    14: {conv_hi, conv_lo} <= rtc_data[31:24];
+    15: {conv_hi, conv_lo} <= rtc_data[39:32];
+    16: begin
+      {conv_hi, conv_lo} <= rtc_data[47:40];
+      conv_year <= 1'b1;
+    end
+    default: {conv_hi, conv_lo} <= 8'h00;
+  endcase
+  conv_pair <= conv_lo + (conv_hi << 3) + (conv_hi << 1);
+  conv_base <= conv_year ? conv_century100 : 8'h00;
+  conv_val <= conv_base + conv_pair;
 end
 
 initial begin
@@ -247,20 +226,7 @@ always @(posedge clkin) begin
     else if(base_enable) begin
       case(base_addr)
         5'h0c, 5'h12: begin
-          case (bs_page1_offset)
-            4: reg_data_outr <= 8'h3;
-            5: reg_data_outr <= 8'h1;
-            6: reg_data_outr <= 8'h1;
-            10: reg_data_outr <= rtc_sec;
-            11: reg_data_outr <= rtc_min;
-            12: reg_data_outr <= rtc_hour;
-            13: reg_data_outr <= rtc_dow;
-            14: reg_data_outr <= rtc_day;
-            15: reg_data_outr <= rtc_month;
-            16: reg_data_outr <= rtc_year[7:0];
-            17: reg_data_outr <= rtc_hour;
-            default: reg_data_outr <= 8'h0;
-          endcase
+          reg_data_outr <= conv_val;
         end
         5'h0d, 5'h13: begin
           reg_data_outr <= base_regs[base_addr];
