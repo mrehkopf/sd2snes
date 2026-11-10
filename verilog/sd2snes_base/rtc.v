@@ -63,11 +63,9 @@ reg [1:0] year;
 
 reg [4:0] dow_day;
 reg [3:0] dow_month;
-reg [13:0] dow_year;
 reg [6:0] dow_year1;
 reg [6:0] dow_year100;
 reg [15:0] dow_tmp;
-reg [15:0] dow_year_tmp;
 
 parameter [31:0]
   STATE_SEC1     = 32'b00000000000000000000000000000001,
@@ -120,10 +118,43 @@ initial begin
   month = 0;
   rtc_data_r = 60'h220110301000000;
   tick_cnt = 0;
-  dow_year_tmp = 0;
 end
 
 wire is_leapyear_feb = (month == 1) && (year[1:0] == 2'b00);
+
+// Day of week: dow_tmp sums
+//   (83 * m) >> 5 + day + y + y / 4 - c + c / 4
+// with y the year and c the century, both one less in January and February
+// (of a year 00 for c), through one adder, one term per state of the DOW1
+// branch and DOW2. y = 100 * c + the year in the century comes from a
+// multiplier.
+wire dow_jf = |(rtc_state & (STATE_DOW1_0_0 | STATE_DOW1_0_1 | STATE_DOW1_0_2 | STATE_DOW1_0_3 | STATE_DOW1_0_4));
+wire [6:0] dow_c = dow_year100 - (dow_jf & (dow_year1 == 7'd0));
+wire [13:0] dow_y = dow_year100 * 7'd100
+                    + (dow_jf ? {{7{dow_year1 == 7'd0}}, dow_year1 - 7'd1} : {7'd0, dow_year1});
+reg [5:0] dow_m;
+always @* begin
+  case(dow_month)
+    4'd0: dow_m = 6'd0;   4'd1: dow_m = 6'd2;   4'd2: dow_m = 6'd5;   4'd3: dow_m = 6'd7;
+    4'd4: dow_m = 6'd10;  4'd5: dow_m = 6'd12;  4'd6: dow_m = 6'd15;  4'd7: dow_m = 6'd18;
+    4'd8: dow_m = 6'd20;  4'd9: dow_m = 6'd23;  4'd10: dow_m = 6'd25; 4'd11: dow_m = 6'd28;
+    4'd12: dow_m = 6'd31; 4'd13: dow_m = 6'd33; 4'd14: dow_m = 6'd36; default: dow_m = 6'd38;
+  endcase
+end
+reg [15:0] dow_add;
+always @* begin
+  case(rtc_state)
+    STATE_DOW1_0_0, STATE_DOW1_1_0: dow_add = ~{9'h000, dow_c};   // + 1 below, after the day
+    STATE_DOW1_0_1, STATE_DOW1_1_1: dow_add = {2'b00, dow_y};
+    STATE_DOW1_0_2, STATE_DOW1_1_2: dow_add = {4'h0, dow_y[13:2]};
+    STATE_DOW1_0_3, STATE_DOW1_1_3: dow_add = {11'h000, dow_c[6:2]};
+    STATE_DOW2: dow_add = {10'h000, dow_m};
+    STATE_DOW4: dow_add = -16'd7;
+    default: dow_add = 16'h0000;
+  endcase
+end
+wire dow_first = |(rtc_state & (STATE_DOW1_0_0 | STATE_DOW1_1_0));
+wire [15:0] dow_sum = (dow_first ? {11'h000, dow_day} : dow_tmp) + dow_add + dow_first;
 
 always @(posedge clkin) begin
   if(!tick_cnt) begin
@@ -393,58 +424,25 @@ always @(posedge clkin) begin
       STATE_DOW1_0_0: begin
         year <= dow_year1[1:0];
         dow_month <= dow_month + 10;
-        dow_year <= dow_year1;
-      end
-      STATE_DOW1_0_1: begin
-        dow_year <= dow_year + (dow_year100 << 2);
-      end
-      STATE_DOW1_0_2: begin
-        dow_year <= dow_year + (dow_year100 << 5);
-      end
-      STATE_DOW1_0_3: begin
-        dow_year <= dow_year + (dow_year100 << 6) - 1;
+        dow_tmp <= dow_sum;
       end
       STATE_DOW1_0_4: begin
         if(dow_year1)
           dow_year1 <= dow_year1 - 1;
         else begin
           dow_year1 <= 99;
-          dow_year100 <= dow_year100 - 1;
+          dow_year100 <= dow_c;
         end
       end
       STATE_DOW1_1_0: begin
         year <= dow_year1[1:0];
         dow_month <= dow_month - 2;
-        dow_year <= dow_year1;
+        dow_tmp <= dow_sum;
       end
-      STATE_DOW1_1_1: begin
-        dow_year <= dow_year + (dow_year100 << 2);
-      end
-      STATE_DOW1_1_2: begin
-        dow_year <= dow_year + (dow_year100 << 5);
-      end
-      STATE_DOW1_1_3: begin
-        dow_year <= dow_year + (dow_year100 << 6);
-      end
-
-      STATE_DOW2: begin
-        dow_tmp <= (83 * dow_month);
-        dow_year_tmp <= dow_year
-                        + (dow_year >> 2)
-                        - (dow_year100)
-                        + (dow_year100 >> 2);
-      end
-      STATE_DOW3: begin
-        dow_tmp <= (dow_tmp >> 5)
-                   + dow_day
-                   + dow_year_tmp;
-                   //+ dow_year
-                   //+ (dow_year >> 2)
-                   //- (dow_year100)
-                   //+ (dow_year100 >> 2);
-      end
-      STATE_DOW4: begin
-        dow_tmp <= dow_tmp - 7;
+      STATE_DOW1_0_1, STATE_DOW1_0_2, STATE_DOW1_0_3,
+      STATE_DOW1_1_1, STATE_DOW1_1_2, STATE_DOW1_1_3,
+      STATE_DOW2, STATE_DOW4: begin
+        dow_tmp <= dow_sum;
       end
       STATE_DOW5: begin
         rtc_data_r[59:56] <= {1'b0, dow_tmp[2:0]};
