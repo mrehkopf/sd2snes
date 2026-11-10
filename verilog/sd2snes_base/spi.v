@@ -60,7 +60,9 @@ reg [2:0] bitcnt_wrap_r;
 always @(posedge clk) bitcnt_wrap_r <= {bitcnt_wrap_r[1:0], bitcnt_msb};
 wire byte_received_sync = (bitcnt_wrap_r[2:1] == 2'b10);
 
-reg [31:0] byte_cnt_r;
+// byte count of the message; only small counts and bit 0 are used, so it
+// counts to 15 and then toggles between 14 and 15
+reg [3:0] byte_cnt_r;
 
 reg byte_received;  // high when a byte has been received
 reg [7:0] byte_data_received;
@@ -86,9 +88,9 @@ end
 
 always @(posedge clk) begin
   if(SSEL_inactive)
-    byte_cnt_r <= 0;
+    byte_cnt_r <= 4'h0;
   else if(byte_received_sync)
-    byte_cnt_r <= byte_cnt_r + 1;
+    byte_cnt_r <= &byte_cnt_r[3:1] ? {3'b111, ~byte_cnt_r[0]} : byte_cnt_r + 4'h1;
 end
 
 reg [7:0] byte_data_sent;
@@ -103,7 +105,7 @@ assign cmd_ready = cmd_ready_r;
 assign param_ready = param_ready_r;
 assign cmd_data = cmd_data_r;
 assign param_data = param_data_r;
-assign byte_cnt = byte_cnt_r;
+assign byte_cnt = {28'h0000000, byte_cnt_r};
 
 always @(posedge clk) cmd_ready_r2 = byte_received_sync && byte_cnt_r == 32'h0;
 always @(posedge clk) param_ready_r2 = byte_received_sync && byte_cnt_r > 32'h0;
