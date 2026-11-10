@@ -366,15 +366,21 @@ end
 
 // READ
 // $4210-$421F
+// r421x is a 16x8 LUT RAM, written at CPUREG_ADDR(+1) and read at the SNES
+// address, with a valid bit per byte: a cleared byte reads 0.
 reg [7:0] r421x[15:0];
+reg [15:0] r421x_valid;
+reg r421x_we;
+reg [3:0] r421x_waddr;
 reg [2:0] CPUREG_STATE;
 reg [3:0] CPUREG_ADDR;
 reg       CPUREG_DOUBLE;
 reg [7:0] CPUREG_INST[3:0];
 reg [27:0] CPUREG_COUNTER;
 
-integer i;
-initial for (i = 0; i < 16; i = i + 1) r421x[i] = 0;
+initial r421x_valid = 16'h0000;
+always @(posedge clkin) if (r421x_we) r421x[r421x_waddr] <= SNES_DATA_IN;
+wire [7:0] r421x_rd = r421x_valid[SNES_ADDR[3:0]] ? r421x[SNES_ADDR[3:0]] : 8'h00;
 initial CPUREG_STATE = 0;
 
 reg CPUREG_WRITE_ADDR_r; initial CPUREG_WRITE_ADDR_r = 0;
@@ -402,12 +408,19 @@ always @(posedge clkin) begin
   end
 end
 
+// the captures in states 3 and 4 below
+always @* begin
+  r421x_we = ~reset & CPUREG_COUNTER[25] & SNES_WR_end
+             & (((CPUREG_STATE == 3) & ~SNES_RD_end) | (CPUREG_STATE == 4));
+  r421x_waddr = (CPUREG_STATE == 4) ? CPUREG_ADDR + 4'd1 : CPUREG_ADDR;
+end
+
 // FIXME: This is broken because it's testing for reads and associated data to find ST to memory.  RDs from WRAM are not visible right now.
 always @(posedge clkin) begin
   if (reset || (~CPUREG_COUNTER[25])) begin
     // don't zero out the non-counter state outside of reset
-    if (reset) for (i = 0; i < 8; i = i + 1) r421x[i] <= 0;
-    for (i = 8; i < 16; i = i + 1) r421x[i] <= 0;
+    if (reset) r421x_valid[7:0] <= 8'h00;
+    r421x_valid[15:8] <= 8'h00;
     CPUREG_STATE <= 0;
     CPUREG_COUNTER <= 28'h3000000;
   end
@@ -471,7 +484,7 @@ always @(posedge clkin) begin
         end
         else if (SNES_WR_end) begin
           // capture data
-          r421x[CPUREG_ADDR] <= SNES_DATA_IN;
+          r421x_valid[CPUREG_ADDR] <= 1'b1;
           CPUREG_STATE <= CPUREG_DOUBLE ? 4 : 0;
         end
         else if (SNES_RD_end | SNES_WR_end | SNES_PARD_end | SNES_PAWR_end) begin
@@ -483,7 +496,7 @@ always @(posedge clkin) begin
         // watch for data write high
         if (SNES_WR_end) begin
           // capture data
-          r421x[CPUREG_ADDR + 1] <= SNES_DATA_IN;
+          r421x_valid[CPUREG_ADDR + 1] <= 1'b1;
           CPUREG_STATE <= 0;
         end
         else if (SNES_RD_end | SNES_WR_end | SNES_PARD_end | SNES_PAWR_end) begin
@@ -559,7 +572,7 @@ reg WORD;
 initial WORD = 0;
 
 // doubles
-wire [7:0] DATA_SINGLE_IN = IS_CPUREG_READ ? r421x[SNES_ADDR[3:0]] : IS_APU_RAM_r ? r214x[1] : SNES_DATA_IN[7:0];
+wire [7:0] DATA_SINGLE_IN = IS_CPUREG_READ ? r421x_rd : IS_APU_RAM_r ? r214x[1] : SNES_DATA_IN[7:0];
 
 always @(posedge clkin) begin
   // frozen: the address trackers above keep following the hardware, only
