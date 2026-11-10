@@ -116,12 +116,35 @@ reg [14:0] regs_tmpr;
 reg [14:0] regs_outr;
 reg [7:0] reg_data_outr;
 
-reg [7:0] base_regs[31:8];
+// $2188-$219F registers in LUT RAM, one port: the clear on reading $218D/$2193
+// and the OR into them on reading $218B/$2191 go through the same address.
+// $2188 and $218E also live in registers for the page writes to $2189/$218F.
+integer i;
+reg [7:0] base_regs[31:0];
+initial for (i = 0; i < 32; i = i + 1) base_regs[i] = (i == 5'h0a || i == 5'h10) ? 8'h01 : 8'h00;
+
+reg [7:0] base_reg08, base_reg0e;
 reg [4:0] bsx_counter;
 reg [7:0] flash_vendor_data[7:0];
 
 assign regs_out = regs_outr;
 assign reg_data_out = reg_data_outr;
+
+wire base_rd_end = reg_oe_rising & base_enable;
+wire base_rmw = base_rd_end & ((base_addr == 5'h0b) | (base_addr == 5'h11));
+wire [4:0] base_ram_addr = base_rmw ? (base_addr[4] ? 5'h13 : 5'h0d) : base_addr;
+wire [7:0] base_ram_q = base_regs[base_ram_addr];
+// the branches of the register update below that write a register
+wire base_ram_clr = ~base_rd_end & reg_oe_falling & ~cart_enable & base_enable
+                    & ((base_addr == 5'h0d) | (base_addr == 5'h13));
+wire base_ram_wr = ~base_rd_end & ~reg_oe_falling & ~pgm_we_rising & ~(reg_we_rising & cart_enable)
+                   & reg_we_rising & base_enable
+                   & (base_addr != 5'h0b) & (base_addr != 5'h0c) & (base_addr != 5'h11) & (base_addr != 5'h12);
+wire base_ram_we = base_rmw | base_ram_clr | base_ram_wr;
+wire [7:0] base_ram_d = base_rmw ? (base_ram_q | reg_data_in) : base_ram_clr ? 8'h00 : reg_data_in;
+always @(posedge clkin) begin
+  if(base_ram_we) base_regs[base_ram_addr] <= base_ram_d;
+end
 
 // The time registers read through $218C/$2192 as binary, selected by page 1's
 // offset. One converter works on the field that offset selects, in three
@@ -164,30 +187,8 @@ initial begin
   regs_tmpr <= 15'b000101111101100;
   regs_outr <= 15'b000101111101100;
   bsx_counter <= 0;
-  base_regs[5'h08] <= 0;
-  base_regs[5'h09] <= 0;
-  base_regs[5'h0a] <= 8'h01;
-  base_regs[5'h0b] <= 0;
-  base_regs[5'h0c] <= 0;
-  base_regs[5'h0d] <= 0;
-  base_regs[5'h0e] <= 0;
-  base_regs[5'h0f] <= 0;
-  base_regs[5'h10] <= 8'h01;
-  base_regs[5'h11] <= 0;
-  base_regs[5'h12] <= 0;
-  base_regs[5'h13] <= 0;
-  base_regs[5'h14] <= 0;
-  base_regs[5'h15] <= 0;
-  base_regs[5'h16] <= 0;
-  base_regs[5'h17] <= 0;
-  base_regs[5'h18] <= 0;
-  base_regs[5'h19] <= 0;
-  base_regs[5'h1a] <= 0;
-  base_regs[5'h1b] <= 0;
-  base_regs[5'h1c] <= 0;
-  base_regs[5'h1d] <= 0;
-  base_regs[5'h1e] <= 0;
-  base_regs[5'h1f] <= 0;
+  base_reg08 <= 8'h00;
+  base_reg0e <= 8'h00;
   flash_vendor_data[3'h0] <= 8'h4d;
   flash_vendor_data[3'h1] <= 8'h00;
   flash_vendor_data[3'h2] <= 8'h50;
@@ -209,15 +210,9 @@ end
 always @(posedge clkin) begin
   if(reg_oe_rising && base_enable) begin
     case(base_addr)
-      5'h0b: begin
-        bs_stb0_offset <= bs_stb0_offset + 1;
-        base_regs[5'h0d] <= base_regs[5'h0d] | reg_data_in;
-      end
+      5'h0b: bs_stb0_offset <= bs_stb0_offset + 1;
       5'h0c: bs_page0_offset <= bs_page0_offset + 1;
-      5'h11: begin
-        bs_stb1_offset <= bs_stb1_offset + 1;
-        base_regs[5'h13] <= base_regs[5'h13] | reg_data_in;
-      end
+      5'h11: bs_stb1_offset <= bs_stb1_offset + 1;
       5'h12: bs_page1_offset <= bs_page1_offset + 1;
     endcase
   end else if(reg_oe_falling) begin
@@ -228,12 +223,8 @@ always @(posedge clkin) begin
         5'h0c, 5'h12: begin
           reg_data_outr <= conv_val;
         end
-        5'h0d, 5'h13: begin
-          reg_data_outr <= base_regs[base_addr];
-          base_regs[base_addr] <= 8'h00;
-        end
         default:
-          reg_data_outr <= base_regs[base_addr];
+          reg_data_outr <= base_ram_q;
       endcase
     end else if (flash_enable) begin
       casex (flash_addr)
@@ -258,9 +249,9 @@ always @(posedge clkin) begin
     end
   end else if(reg_we_rising && base_enable) begin
     case(base_addr)
+      5'h08: base_reg08 <= reg_data_in;
       5'h09: begin
-        base_regs[8'h09] <= reg_data_in;
-        bs_page0 <= {reg_data_in[1:0], base_regs[8'h08]};
+        bs_page0 <= {reg_data_in[1:0], base_reg08};
         bs_page0_offset <= 9'h00;
       end
       5'h0b: begin
@@ -269,9 +260,9 @@ always @(posedge clkin) begin
       5'h0c: begin
         bs_page0_offset <= 9'h00;
       end
+      5'h0e: base_reg0e <= reg_data_in;
       5'h0f: begin
-        base_regs[8'h0f] <= reg_data_in;
-        bs_page1 <= {reg_data_in[1:0], base_regs[8'h0e]};
+        bs_page1 <= {reg_data_in[1:0], base_reg0e};
         bs_page1_offset <= 9'h00;
       end
       5'h11: begin
@@ -280,8 +271,6 @@ always @(posedge clkin) begin
       5'h12: begin
         bs_page1_offset <= 9'h00;
       end
-      default:
-        base_regs[base_addr] <= reg_data_in;
     endcase
   end else if(reg_we_rising && flash_enable && regs_outr[4'hc]) begin
     flash_we_r <= 0;
