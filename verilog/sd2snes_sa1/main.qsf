@@ -527,4 +527,4 @@ set_global_assignment -name QIP_FILE ip/mk3/pll.qip
 set_global_assignment -name QIP_FILE ip/mk3/snescmd_buf.qip
 set_global_assignment -name PLACEMENT_EFFORT_MULTIPLIER 2.0
 set_global_assignment -name ROUTER_EFFORT_MULTIPLIER 2.0
-set_global_assignment -name SEED 25
+set_global_assignment -name SEED 4
