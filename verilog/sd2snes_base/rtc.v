@@ -43,7 +43,8 @@ reg [2:0] we1_sreg;
 always @(posedge clkin) we1_sreg <= {we1_sreg[1:0], we1};
 wire we1_rising = (we1_sreg[2:1] == 2'b01);
 
-reg [31:0] tick_cnt;
+// SECOND_PERIOD fits in 25 bits
+reg [24:0] tick_cnt;
 
 always @(posedge clkin) begin
   tick_cnt <= tick_cnt + 1;
