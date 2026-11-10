@@ -108,6 +108,9 @@ wire [23:0] ROM_MASK;
 wire [7:0] SD_DMA_SRAM_DATA;
 wire SD_DMA_WE_EARLY;
 wire SD_DMA_SRAM_ACTIVE;
+`ifdef MK3
+wire SD_DMA_SRAM_WE_NEXT;
+`endif
 wire [1:0] SD_DMA_TGT;
 wire [10:0] SD_DMA_PARTIAL_START;
 wire [10:0] SD_DMA_PARTIAL_END;
@@ -276,6 +279,9 @@ sd_dma snes_sd_dma(
   .SD_DMA_PARTIAL_START(SD_DMA_PARTIAL_START),
   .SD_DMA_PARTIAL_END(SD_DMA_PARTIAL_END),
   .SD_DMA_START_MID_BLOCK(SD_DMA_START_MID_BLOCK),
+`ifdef MK3
+  .SD_DMA_SRAM_WE_NEXT(SD_DMA_SRAM_WE_NEXT),
+`endif
   .SD_DMA_END_MID_BLOCK(SD_DMA_END_MID_BLOCK)
 );
 
@@ -847,11 +853,27 @@ assign ROM_DATA[15:8] = ROM_ADDR0 ? 8'bZ
                                         : 8'bZ
                          );
 
+`ifdef MK3
+// As in sd2snes_base: no register may hand WE from one LUT term to another as it
+// toggles (a short low pulse at the pin, depending on the fit; STA doesn't see it).
+// SD DMA's strobe comes from a register of its own, low on the same clocks as
+// MCU_WRITE under SD_DMA_TO_ROM, and SD_DMA_TO_ROM only holds the other owners at 1,
+// over one path. keep holds that structure through synthesis.
+reg SD_DMA_ROM_WEr = 1'b1;
+always @(posedge CLK2) SD_DMA_ROM_WEr <= SD_DMA_SRAM_WE_NEXT | (SD_DMA_TGT != 2'b00);
+wire ROM_WE_SD_DMA_MASK /* synthesis keep */ = SD_DMA_TO_ROM;
+wire ROM_WE_OTHERS /* synthesis keep */ =
+                  (ROM_HIT & IS_WRITABLE & SNES_CPU_CLK) ? SNES_WRITE
+                : MCU_WE_HIT ? 1'b0
+                : 1'b1;
+assign ROM_WE = SD_DMA_ROM_WEr & (ROM_WE_SD_DMA_MASK | ROM_WE_OTHERS);
+`else
 assign ROM_WE = SD_DMA_TO_ROM
                 ?MCU_WRITE
                 : (ROM_HIT & IS_WRITABLE & SNES_CPU_CLK) ? SNES_WRITE
                 : MCU_WE_HIT ? 1'b0
                 : 1'b1;
+`endif
 
 // OE always active. Overridden by WE when needed.
 assign ROM_OE = 1'b0;

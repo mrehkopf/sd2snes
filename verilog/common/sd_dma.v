@@ -36,6 +36,7 @@ module sd_dma(
   input SD_DMA_END_MID_BLOCK,
 `ifdef MK3
   output SD_DMA_SRAM_WE_NEXT,
+  output SD_DMA_WE_EARLY_NEXT,
 `endif
 
   output [10:0] DBG_cyclecnt,
@@ -170,6 +171,12 @@ wire SD_DMA_SRAM_WEr_next = !SD_DMA_STATUSr ? SD_DMA_SRAM_WEr
                           : (clkcnt == 3'h2 && cyclecnt>=SD_DMA_STARTr && cyclecnt < SD_DMA_ENDr) ? 1'b0
                           : SD_DMA_SRAM_WEr;
 assign SD_DMA_SRAM_WE_NEXT = (cyclecnt_next < 1025 && SD_DMA_STATUS_NEXT) ? SD_DMA_SRAM_WEr_next : 1'b1;
+// The same for SD_DMA_WE_EARLY (the SGB SRAM's WE)
+wire SD_DMA_WE_EARLYr_next = !SD_DMA_STATUSr ? SD_DMA_WE_EARLYr
+                           : (clkcnt == 3'h7) ? 1'b1
+                           : (clkcnt == 3'h2 && cyclecnt>=SD_DMA_STARTr && cyclecnt < SD_DMA_ENDr) ? 1'b0
+                           : SD_DMA_WE_EARLYr;
+assign SD_DMA_WE_EARLY_NEXT = (cyclecnt_next < 1025 && SD_DMA_STATUS_NEXT) ? SD_DMA_WE_EARLYr_next : 1'b1;
 `else
 assign SD_DMA_WE_EARLY = SD_DMA_SRAM_WE;
 `endif
