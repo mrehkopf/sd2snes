@@ -504,7 +504,7 @@ set_global_assignment -name GENERATE_RBF_FILE ON
 set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF
 set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
 set_global_assignment -name VERILOG_MACRO "MK3=<None>"
-set_global_assignment -name SEED 3
+set_global_assignment -name SEED 5
 
 set_global_assignment -name POWER_PRESET_COOLING_SOLUTION "23 MM HEAT SINK WITH 200 LFPM AIRFLOW"
 set_global_assignment -name POWER_BOARD_THERMAL_MODEL "NONE (CONSERVATIVE)"
