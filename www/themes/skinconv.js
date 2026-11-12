@@ -45,10 +45,11 @@
   var STOCK_OAM_H = [0, 0, 0, 0, 0, 0, 0, 0, 0];
 
   // Characters the menus with skin support use but old fonts leave empty:
-  // the bullet point (added in v1.8.0) and the separator tees, which join
-  // a horizontal line (character 25) to the left (26) and right (27)
-  // window border. The tees are made from the font's own border characters;
-  // these are the standard ones for fonts without usable border characters.
+  // the bullet point (added in v1.8.0), the separator line and the separator
+  // tees, which join that line to the left (26) and right (27) window
+  // border. The line is the font's bottom border (character 25), the tees
+  // are made from its border characters; these are the standard ones for
+  // fonts without usable border characters.
   var FIRST_CHAR = 16;          // old characters 0-15 were never shown
   // old menus: the ellipsis in 127 + 128, the bullet in 129; the new menu
   // has its ellipsis in $81 + $8D (undefined in CP1252) and the bullet in
@@ -59,7 +60,9 @@
   var BULLET = [0x00, 0x00, 0x00, 0x60, 0x60, 0x90, 0x60, 0x90,
                 0x00, 0x60, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
   var LINE_CHAR = 25, LEFT_CHAR = 26, RIGHT_CHAR = 27;
-  var LEFT_TEE_CHAR = 30, RIGHT_TEE_CHAR = 31;
+  var SEPARATOR_CHAR = 16, LEFT_TEE_CHAR = 30, RIGHT_TEE_CHAR = 31;
+  var SEPARATOR = [0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0x00,
+                   0xff, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00];
   var LEFT_TEE = [0x1c, 0x22, 0x1c, 0x22, 0x1c, 0x23, 0x1f, 0x20,
                   0x1f, 0x20, 0x1c, 0x23, 0x1c, 0x22, 0x1c, 0x22];
   var RIGHT_TEE = [0x38, 0x44, 0x38, 0x44, 0x38, 0xc4, 0xf8, 0x04,
@@ -205,7 +208,7 @@
       payload.set(BULLET, 64 * BULLET_CHAR);
       notes.push('Font: added the standard bullet point, which this menu version does not have.');
     }
-    // characters 30 and 31 were unused before
+    // characters 16, 30 and 31 were unused before
     var line = glyphPixels(glyph(LINE_CHAR));
     var left = tee(glyphPixels(glyph(LEFT_CHAR)), line, true);
     var right = tee(glyphPixels(glyph(RIGHT_CHAR)), line, false);
@@ -213,6 +216,8 @@
       notes.push('Font: the window border characters (' + LINE_CHAR + '-' + RIGHT_CHAR +
                  ') are empty, added the standard window separators.');
     }
+    payload.fill(0, 64 * SEPARATOR_CHAR, 64 * (SEPARATOR_CHAR + 1));
+    payload.set(left && right ? glyph(LINE_CHAR) : SEPARATOR, 64 * SEPARATOR_CHAR);
     payload.set(left && right ? left : LEFT_TEE, 64 * LEFT_TEE_CHAR);
     payload.set(left && right ? right : RIGHT_TEE, 64 * RIGHT_TEE_CHAR);
     // characters 16-255: 0-15 are the new menu's button graphics

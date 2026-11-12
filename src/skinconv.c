@@ -32,15 +32,17 @@ extern uint32_t ptrcache[QSORT_MAXELEM];
 #define NO_TILE         0xffff
 
 /* characters the menus with skin support use but old fonts leave empty:
-   the bullet point and the separator tees, which join a horizontal line to
-   the left and right window border (made from the font's own border
-   characters if it has usable ones) */
+   the bullet point, the separator line and the separator tees, which join
+   that line to the left and right window border (the line is the font's
+   bottom border, the tees are made from its border characters, if it has
+   usable ones) */
 #define FIRST_CHAR        16      /* old characters 0-15 were never shown */
 #define OLD_ELLIPSIS_CHAR 127     /* 127 + 128; new menu: $81 + $8D */
 #define OLD_BULLET_CHAR   129
 #define ELLIPSIS_CHAR1    0x81
 #define ELLIPSIS_CHAR2    0x8d
 #define BULLET_CHAR       149
+#define SEPARATOR_CHAR    16
 #define LINE_CHAR         25
 #define LEFT_CHAR         26
 #define RIGHT_CHAR        27
@@ -50,6 +52,10 @@ extern uint32_t ptrcache[QSORT_MAXELEM];
 static const uint8_t bullet[16] = {
   0x00, 0x00, 0x00, 0x60, 0x60, 0x90, 0x60, 0x90,
   0x00, 0x60, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+static const uint8_t separator[16] = {
+  0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0x00,
+  0xff, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00
 };
 static const uint8_t left_tee[16] = {
   0x1c, 0x22, 0x1c, 0x22, 0x1c, 0x23, 0x1f, 0x20,
@@ -499,12 +505,13 @@ static void out_font(void) {
   uint8_t *line = w->glyph[0], *left = w->glyph[1], *right = w->glyph[2],
           *g = w->glyph[3];
   int c;
-  /* characters 30 and 31 were unused before */
+  /* characters 16, 30 and 31 were unused before */
   glyph(line, LINE_CHAR);
   glyph(g, LEFT_CHAR);
   c = make_tee(left, g, line, 1);
   glyph(g, RIGHT_CHAR);
   if(!make_tee(right, g, line, 0) || !c) {
+    memcpy(line, separator, 16);
     memcpy(left, left_tee, 16);
     memcpy(right, right_tee, 16);
   }
@@ -512,7 +519,9 @@ static void out_font(void) {
   out_word(FIRST_CHAR);
   out_word(256 - FIRST_CHAR);
   for(c = FIRST_CHAR; c < 256; c++) {
-    if(c == LEFT_TEE_CHAR) {
+    if(c == SEPARATOR_CHAR) {
+      memcpy(g, line, 16);
+    } else if(c == LEFT_TEE_CHAR) {
       memcpy(g, left, 16);
     } else if(c == RIGHT_TEE_CHAR) {
       memcpy(g, right, 16);
@@ -605,12 +614,12 @@ static int bar_records(int variant, uint8_t *rec) {
 }
 
 /* CRSR: selection bar, normal and active (editing) variant */
-static void out_bar(void) {
+static void out_bar(int first) {
   int h = bar_records(0, w->bar[0]);
   if(!h || bar_records(1, w->bar[1]) != h) return;  /* the default bar stays */
   out_chunk("CRSR", 2 + 8 * h);
   out_byte(h);
-  out_byte(0);                                  /* starts at the top line of the row */
+  out_byte(first);                              /* first line, from the top line of the row */
   out_bytes(w->bar[0], 4 * h);
   out_bytes(w->bar[1], 4 * h);
 }
@@ -706,7 +715,7 @@ static uint32_t convert(uint32_t skin_addr, uint8_t parts) {
     }
   }
   if(parts & PART_GRADIENT) out_gradient();
-  if(parts & PART_BAR) out_bar();
+  if(parts & PART_BAR) out_bar(parts & PART_FONT ? 0 : 1);   /* the built-in font sits a line lower */
   if(parts & (PART_SPRITES | PART_NO_SPRITES)) out_sprites(sprites);
   out_flush();
   return w->out_addr - skin_addr;
