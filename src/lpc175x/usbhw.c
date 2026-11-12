@@ -847,6 +847,17 @@ isr_end:
   return;
 }
 
+/*
+ *  Check whether an OUT endpoint holds a packet for USB_ReadEP()
+ *    Parameters:      EPNum: Endpoint Number
+ *    Return Value:    nonzero if a packet is waiting
+ */
+
+uint32_t USB_EPHasData (uint32_t EPNum) {
+  WrCmd(CMD_SEL_EP(EPAdr(EPNum)));
+  return RdCmdDat(DAT_SEL_EP(EPAdr(EPNum))) & EP_SEL_F;
+}
+
 char Endpoint_IsINReady(void) {
   uint8_t SelEP_Data;
 

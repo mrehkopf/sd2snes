@@ -443,6 +443,9 @@ int usbint_handler(void) {
 
     usbint_check_connect();
 
+    // take in what arrived while the last command was being handled
+    CDC_BulkOut_resume();
+
     switch(server_state) {
             case USBINT_SERVER_STATE_HANDLE_CMD: ret = usbint_handler_cmd(); break;
             // FIXME: are these needed anymore?  PUSHDAT was for non-interrupt operation and EXE uses flags now
@@ -770,7 +773,11 @@ int usbint_handler_cmd(void) {
 
     // lock process.  this avoids a conflict with the rest of the menu accessing the file system or sram
     // FIXME: streaming blocks saves
-    while(server_state == USBINT_SERVER_STATE_HANDLE_LOCK || server_state == USBINT_SERVER_STATE_HANDLE_DAT || server_state == USBINT_SERVER_STATE_HANDLE_STREAM) { usbint_check_connect(); };
+    while(server_state == USBINT_SERVER_STATE_HANDLE_LOCK || server_state == USBINT_SERVER_STATE_HANDLE_DAT || server_state == USBINT_SERVER_STATE_HANDLE_STREAM) {
+        usbint_check_connect();
+        // data that arrived before the lock was set up is still in the endpoint
+        CDC_BulkOut_resume();
+    };
 
     // if the execute bit is set then perform operation
     if (server_info.flags & USBINT_SERVER_FLAGS_SETX) {

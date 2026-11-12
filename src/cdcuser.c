@@ -44,6 +44,9 @@ volatile uint8_t  cdc_bulkIN_occupied = 0;
 volatile uint8_t  cdc_bulkIN_ZLP      = 0;
 
 volatile uint8_t  cdc_bulkOUT_occupied = 0;
+#ifdef USB_EP_OUT_KEEPS_UNREAD
+static volatile uint8_t cdc_bulkOUT_deferred = 0;   // the OUT endpoint holds unread packets
+#endif
 
 CDC_LINE_CODING CDC_LineCoding  = {9600, 0, 0, 8};
 unsigned short  CDC_SerialState = 0x0000;
@@ -415,27 +418,44 @@ void CDC_BulkIn(void) {
 void CDC_BulkOut(void) {
   int numBytesRead;
 
-  // get data from USB into intermediate buffer
-  if ( /*!cdc_bulkIN_occupied &&*/ !usbint_server_busy()) {
+#ifdef USB_EP_OUT_KEEPS_UNREAD
+  // read until the endpoint is empty, not one packet per interrupt:
+  // interrupts and packets do not pair up one to one
+  while (USB_EPHasData(CDC_DEP_OUT)) {
+    // a command is being handled: its buffers must not be overwritten.
+    // The packet stays in the endpoint, which raises no further interrupt
+    // for it, until CDC_BulkOut_resume() calls again.
+    if (usbint_server_busy()) {
+      cdc_bulkOUT_deferred = 1;
+      return;
+    }
     numBytesRead = USB_ReadEP(CDC_DEP_OUT, &BulkBufOut[0]);
-
-    // ... add code to check for overwrite
-
-    // store data in a buffer to transmit it over serial interface
-    // CDC_WrOutBuf ((char *)&BulkBufOut[0], &numBytesRead);
-    //	uart_putc(BulkBufOut[0]);
-
-  //saturnu
-  //append_usbbuffer(BulkBufOut, numBytesRead);
-
     usbint_recv_flit(BulkBufOut, numBytesRead);
-//printf("Mörk %d\n", numBytesRead);
-
-
   }
-  //CDC_NotificationIn ();
+#else
+  // get data from USB into intermediate buffer
+  if (!usbint_server_busy()) {
+    numBytesRead = USB_ReadEP(CDC_DEP_OUT, &BulkBufOut[0]);
+    usbint_recv_flit(BulkBufOut, numBytesRead);
+  }
+#endif
+}
 
-  return;
+/*----------------------------------------------------------------------------
+  CDC_BulkOut_resume: read the packets CDC_BulkOut left in the endpoint
+  while a command was being handled. Call from the main loop.
+  Parameters:   none
+  Return Value: none
+ *---------------------------------------------------------------------------*/
+void CDC_BulkOut_resume(void) {
+#ifdef USB_EP_OUT_KEEPS_UNREAD
+  if (cdc_bulkOUT_deferred && !usbint_server_busy()) {
+    USB_DisableIRQ();
+    cdc_bulkOUT_deferred = 0;
+    CDC_BulkOut();
+    USB_EnableIRQ();
+  }
+#endif
 }
 
 

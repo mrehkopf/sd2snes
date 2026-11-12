@@ -111,6 +111,11 @@ extern void  USB_ResetEP    (uint32_t EPNum);
 extern void  USB_SetStallEP (uint32_t EPNum);
 extern void  USB_ClrStallEP (uint32_t EPNum);
 extern void USB_ClearEPBuf  (uint32_t  EPNum);
+/* An OUT packet stays in its endpoint until USB_ReadEP() takes it, and the
+   endpoint raises no further interrupt for it; USB_EPHasData() tells whether
+   one is waiting. */
+#define USB_EP_OUT_KEEPS_UNREAD
+extern uint32_t USB_EPHasData  (uint32_t EPNum);
 extern uint32_t USB_ReadEP     (uint32_t EPNum, uint8_t *pData);
 extern uint32_t USB_WriteEP    (uint32_t EPNum, uint8_t *pData, uint32_t cnt);
 extern uint32_t  USB_DMA_Setup  (uint32_t EPNum, USB_DMA_DESCRIPTOR *pDD);
