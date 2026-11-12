@@ -5,8 +5,8 @@
 buttons_pal2 .block
   .skin_chunk "CGEN"
   .word 36, 11                  ; first color, number of colors
-  .word $2c01, $0008, $5c60, $0410, $0c18, $6520, $181f, $7e41
-  .word $4631, $6318, $7fff
+  .word $2c01, $0008, $0410, $64a3, $001c, $7d82, $4631, $7eec
+  .word $56bf, $6318, $7fff
 chunk_end:
 .endblock
 
@@ -22,8 +22,8 @@ chunk_end:
 ; palette 4: B (SFC), Y (SFC)
 buttons_pal4 .block
   .skin_chunk "CGEN"
-  .word 65, 13                  ; first color, number of colors
-  .word $04e0, $00a7, $2529, $09e1, $35ad, $06e2, $0236, $4631
-  .word $03e3, $073d, $6318, $33df, $7fff
+  .word 65, 10                  ; first color, number of colors
+  .word $0480, $00a7, $0560, $010d, $06a2, $01f5, $336d, $6318
+  .word $035f, $7fff
 chunk_end:
 .endblock

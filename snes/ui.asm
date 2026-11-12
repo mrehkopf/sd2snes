@@ -409,7 +409,7 @@ Frame .block
   dex
   lda @l window_et
   sta Frame.row,x
-  lda @l window_sh
+  lda @l window_mh
 - dex
   beq +
   sta Frame.row,x

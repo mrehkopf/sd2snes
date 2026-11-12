@@ -142,6 +142,12 @@ bitplanes 0+1, then rows of bitplanes 2+3), the left half, then the right half.
   the 8 pixel CP1252 ellipsis (133). The bullet in menu entries is 149 (•).
 - $8F and $9D, the other characters undefined in CP1252, are reserved for further menu glyphs.
   $90 never shows: it introduces a button in the menu's strings.
+- Characters 16 and 20-31 draw the windows: 20-23 the corners (top left, top right, bottom left,
+  bottom right), 24 the top and 25 the bottom border, 26 the left and 27 the right border, 28 and
+  29 the tees left and right of a window title, 30 and 31 the tees that join a separator line to
+  the left and right border, and 16 the separator line between them.
+  A `FONT` chunk that contains characters 16 and 25 and leaves 16 empty gets its character 25
+  as the separator line, as in skins made before the separator had its own character.
 - Characters 0 and 1 end a string and are never printed as text.
 - Character 32 (space) must be blank: the menu fills empty cells with it, and BG2 shows its left
   half next to the logo.
@@ -204,7 +210,8 @@ A record is the value for CGADSUB (`$2131`) followed by three values for COLDATA
 
 Above and below the bar, color math is off.
 
-The default bar is 9 lines high, starting at the top line of the row:
+The default bar is 9 lines high and starts one line below the top line of the row (first line 1),
+as the default font leaves the top line of its characters empty:
 
 - normal: line 0 adds (10, 15, 31), lines 1-7 add (10, 0, 31), line 8 averages with (10, 0, 31);
 - active: the same with (22, 15, 10) and (22, 0, 10).

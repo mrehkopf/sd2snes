@@ -137,7 +137,7 @@ chunk_end:
 ; red, green, blue
 crsr .block
   .skin_chunk "CRSR"
-  .byte 9, 0
+  .byte 9, 1
   .byte $33, $20|10, $40|15, $80|31 ; normal: upper border
   .rept 7
   .byte $33, $20|10, $40|0, $80|31  ; bar

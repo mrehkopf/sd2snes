@@ -41,6 +41,7 @@ window_sw:      .byte 22
 window_se:      .byte 23
 window_nh:      .byte 24
 window_sh:      .byte 25
+window_mh:      .byte 16      ; separator: line between the tees
 window_wv:      .byte 26
 window_ev:      .byte 27
 window_tl:      .byte 28

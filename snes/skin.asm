@@ -27,6 +27,8 @@ SKIN_VERSION    = 1
 LOGO_SIZE       = 224*64        ; 32x7 tiles, 8bpp
 GRAD_SIZE       = GRAD_LINES*4
 OAMT_HEAD_SIZE  = 4 + GRAD_LINES ; tiles, sprites, reserved, sprite pages
+FONT_SEPARATOR  = 16            ; window_mh
+FONT_BORDER     = 25            ; window_sh
 OAMT_MAX_TILES  = (FONT_BASE - OBJ_TILE_BASE) / 16 - OBJ_FIRST_TILE
 OAMT_MAX_SPRITES = 96           ; the menu keeps sprites 96-127 for itself
 
@@ -600,20 +602,22 @@ cgen_out:
   rts
 
 ; font: first character, number of characters, characters (64 bytes each)
+font_ret:
+  rts
 font:
   .al
   .xl
   lda [Frame.ptr]               ; first character
   cmp #256
-  bcs font_out
+  bcs font_ret
   ldy #$0002
   lda [Frame.ptr],y             ; number of characters
-  beq font_out
+  beq font_ret
   sta Frame.count
   clc
   adc [Frame.ptr]
   cmp #257
-  bcs font_out                  ; beyond character 255
+  bcs font_ret                  ; beyond character 255
   lda Frame.count
   .rept 6
   asl
@@ -621,7 +625,7 @@ font:
   sta Frame.size
   adc #$0004                    ; (carry clear: at most 16384)
   cmp Frame.len
-  bne font_out
+  bne font_ret
   lda Frame.ptr
   clc
   adc #$0004
@@ -633,6 +637,40 @@ font:
   adc #FONT_BASE                ; (carry clear)
   sta $2116
   .DMA7 #$01, Frame.size, Frame.ptr+2, Frame.src, #$18
+  .al
+; A font from before the separator line had its own character (window_mh)
+; leaves that character empty: use its bottom border (window_sh), which
+; was the separator line then.
+  lda [Frame.ptr]
+  cmp #FONT_SEPARATOR + 1
+  bcs font_out                  ; no separator character in this chunk
+  clc
+  adc Frame.count
+  cmp #FONT_BORDER + 1
+  bcc font_out                  ; no bottom border in this chunk
+  lda #FONT_SEPARATOR
+  sec
+  sbc [Frame.ptr]
+  .rept 6
+  asl
+  .endrept
+  adc #$0004                    ; (carry clear)
+  tay                           ; the separator character in the payload
+  ldx #32
+- lda [Frame.ptr],y
+  bne font_out                  ; not empty
+  iny
+  iny
+  dex
+  bne -
+  tya                           ; the character after it
+  clc
+  adc #(FONT_BORDER - FONT_SEPARATOR - 1) * 64
+  adc Frame.ptr                 ; (carry clear)
+  sta Frame.src
+  lda #FONT_BASE + FONT_SEPARATOR * 32
+  sta $2116
+  .DMA7 #$01, #64, Frame.ptr+2, Frame.src, #$18
 font_out:
   rts
 
