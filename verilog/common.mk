@@ -67,9 +67,14 @@ ifdef VSRC_DIR
 	UCF := $(patsubst %,$(VSRC_DIR)/%,$(UCF))
 endif
 
+# coregen rewrites the files it works on (dates, IDs, checksums, parameter order),
+# so the IP cores are generated from copies of the tracked files in XIL_IPCORE_DIR
+XIL_IPGEN_DIR := ip/mk2/gen
+
 XIL_IP := $(sort $(XIL_IP))
 XIL_IP += $(sort $(COMMON_IP))
-XIL_IP := $(patsubst %,$(XIL_IPCORE_DIR)/%.ngc,$(XIL_IP))
+XIL_IP_NAMES := $(XIL_IP)
+XIL_IP := $(patsubst %,$(XIL_IPGEN_DIR)/%.ngc,$(XIL_IP))
 
 
 export QUARTUS_ROOTDIR
@@ -130,7 +135,7 @@ main.ngc: main.xst main.prj $(UCF)
 
 main.ngd: main.ngc $(XIL_IP)
 	$(call T,[mk2] fpga_$(CORE) - Translate)
-	$(XILINX_ENV) $(XILINX_BIN)/ngdbuild -dd _ngo -sd $(XIL_IPCORE_DIR) -nt timestamp -uc $(UCF) -p $(XILINX_PART) $< $@
+	$(XILINX_ENV) $(XILINX_BIN)/ngdbuild -dd _ngo -sd $(XIL_IPGEN_DIR) -nt timestamp -uc $(UCF) -p $(XILINX_PART) $< $@
 
 main_map.ncd: main.ngd
 	$(call T,[mk2] fpga_$(CORE) - Map)
@@ -149,10 +154,16 @@ main.bit: main.ncd main.ut
 	$(XILINX_ENV) $(XILINX_BIN)/bitgen -f main.ut $<
 	$(call T)
 
-# IP Core regeneration
-$(XIL_IPCORE_DIR)/%.ngc: $(XIL_IPCORE_DIR)/%.xco | $(XIL_IPCORE_DIR)/coregen.cgc
+# IP Core regeneration, from fresh copies of the .xco, the coregen project and the .coe
+# files the core reads (coe_file=./<name> in the .xco)
+$(XIL_IPGEN_DIR)/%.ngc: $(XIL_IPCORE_DIR)/%.xco $(XIL_IPCORE_DIR)/coregen.cgc
 	$(call T,[mk2] fpga_$(CORE) - Regenerate IP Cores)
-	$(XILINX_ENV) $(XILINX_BIN)/coregen -p $(XIL_IPCORE_DIR) -b $< -r
+	mkdir -p $(XIL_IPGEN_DIR)
+	cp $^ $(XIL_IPGEN_DIR)/
+	$(XILINX_ENV) $(XILINX_BIN)/coregen -p $(XIL_IPGEN_DIR) -b $(XIL_IPGEN_DIR)/$*.xco -r
+
+xil_ip_coe = $(shell sed -n 's/^CSET coe_file=\.\/\([^[:space:]]*\).*/\1/p' $(XIL_IPCORE_DIR)/$(1).xco 2>/dev/null)
+$(foreach ip,$(XIL_IP_NAMES),$(eval $(XIL_IPGEN_DIR)/$(ip).ngc: $(addprefix $(XIL_IPCORE_DIR)/,$(call xil_ip_coe,$(ip)))))
 
 # ## Supplementary files required for Xilinx processes ##
 # PRJ file - basically a list of files that comprise the project
@@ -163,7 +174,7 @@ main.prj: $(XIL_IP) $(VSRC) $(VHSRC) $(HEADER)
 
 # XST file - list of command line options for the synthesis tool (xst)
 main.xst: sd2snes_$(CORE).xise main.prj
-	$(XILINX_ENV) $(XILINX_BIN)/xtclsh $(XILINX_SCRIPTS)/xgenxstfile.tcl $< $@ main.prj $(XIL_IPCORE_DIR) $(XILINX_XST_TMPDIR)
+	$(XILINX_ENV) $(XILINX_BIN)/xtclsh $(XILINX_SCRIPTS)/xgenxstfile.tcl $< $@ main.prj $(XIL_IPGEN_DIR) $(XILINX_XST_TMPDIR)
 
 # UT file - list of command line options for the bit file generator (bitgen)
 main.ut: sd2snes_$(CORE).xise
