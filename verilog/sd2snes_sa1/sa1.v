@@ -1967,7 +1967,10 @@ always @(posedge CLK) begin
           dma_cc1_addr_char_base_r <= (dma_cc1_char_num_r == dma_cc1_size_mask_r) ? (dma_cc1_addr_row_base_r + {dma_cc1_bpl_r,3'b000}) : (dma_cc1_addr_char_base_r + dma_cc1_bpp_r);
           dma_cc1_addr_row_base_r  <= |dma_cc1_char_num_r ? dma_cc1_addr_row_base_r : dma_cc1_addr_char_base_r;
 
-          dma_cc1_addr_rd_r        <= dma_cc1_addr_char_base_r;
+          // with one character per row the base addresses lag behind (they would convert every character twice), but the
+          // last conversion ended 8 lines down, at the start of the next character
+          // => don't reload on width 1, just leave it running ("advance to the next byte" below)
+          if (|dma_cc1_size_mask_r) dma_cc1_addr_rd_r <= dma_cc1_addr_char_base_r;
           // toggle double buffer
           dma_cc1_addr_wr_r[6:4] <= dma_cc1_addr_wr_r[6:4] ^ dma_cc1_bpp_r[3:1];
 
