@@ -25,6 +25,9 @@ PALETTES = {
     4: [1, 3],                  # SFC B, Y: colors 1-15 (65-79)
 }
 FIRST_SLOT = {2: 4, 3: 4, 4: 1}
+# print.inc: introduces a button in the menu's strings and never shows as a
+# character. The art marks it with a placeholder that fills the whole cell.
+BUTTON_CODE = 0x90
 NAMES = ['A (SFC)', 'B (SFC)', 'X (SFC)', 'Y (SFC)', 'A (US)', 'B (US)', 'X (US)', 'Y (US)',
          'L', 'R', 'START', 'SELECT', 'up', 'down', 'left', 'right']
 
@@ -51,7 +54,7 @@ def main(png):
     text = bytearray(240 * 64)
     for c in range(16, 256):
         rows = cell(c)
-        if any(rows[y][x] for y in range(8) for x in range(8, 16)):
+        if c != BUTTON_CODE and any(rows[y][x] for y in range(8) for x in range(8, 16)):
             print('warning: character %d is wider than 8 pixels, cut to the left half' % c,
                   file=sys.stderr)
         for y in range(8):
