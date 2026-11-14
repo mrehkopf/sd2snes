@@ -67,8 +67,11 @@ math_cont:
   adc bar_x     ; + X start coord
   sta $2127     ; window 1 right
 
+; screensaver: idle_count counts the frames without input up to IDLE_THRES,
+; where the screen dims and the count stays until a button is pressed. Only
+; then does a button bring the brightness back; other fades are left alone.
   lda @l CFG_ENABLE_SCREENSAVER
-  beq +
+  beq screensaver_out
   rep #$20
   .al
   sep #$10
@@ -77,27 +80,35 @@ math_cont:
   and #$fff0
   beq nobuttonspressed
 buttonspressed:
-  stz idle_count
-  lda menu_brightness ; restore normal brightness when button pressed
+  lda idle_count
+  cmp #IDLE_THRES
+  bne +
+  lda menu_brightness ; restore normal brightness
   tax
   stx tgt_bright
   ldx #$01
   stx fade_speed
   stx fade_count
++ stz idle_count
 nobuttonspressed:
-  inc idle_count
   lda idle_count
+  cmp #IDLE_THRES
+  beq screensaver_out ; dimmed already
+  inc a
+  sta idle_count
   cmp #IDLE_THRES
   sep #$20
   .as
-  bne +
+  bne screensaver_out
 ; no input for a long time
   ldx #DIM_BRIGHTNESS
   stx tgt_bright
   ldx #$10
   stx fade_speed
   stz fade_count
-+
+screensaver_out:
+  sep #$20
+  .as
   lda fade_count
   cmp fade_speed
   bne +
