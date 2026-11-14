@@ -84,9 +84,12 @@ mtext_cfg_skin:                   .text "Skin", 0
 mtext_skin_choose:                .text "Choose a skin…", 0
 mtext_skin_builtin:               .text "Use the built-in skin", 0
 mtext_skin_buttons:               .text "Buttons", 0
+mtext_skin_old_font:              .text "Font of old menus", 0
 mtext_skin_charset:               .text "Character table", 0
 text_buttons_jp:                  .text "Japan/Europe", 0
 text_buttons_us:                  .text "USA", 0
+text_skin_font_builtin:           .text "Built-in", 0
+text_skin_font_own:               .text "Their own", 0
 mtext_bsx_timesource:             .text "BS-X clock", 0
 mtext_bsx_time:                   .text "Custom time", 0
 mtext_scic_enable:                .text "Enable SuperCIC", 0
@@ -138,6 +141,7 @@ mdesc_cfg_skin:                   .text "Change the look of the menu", 0
 mdesc_skin_choose:                .text "Pick a skin file in /sd2snes/skins", 0
 mdesc_skin_builtin:               .text "Go back to the original look", 0
 mdesc_skin_buttons:               .text "Controller buttons in help texts: colored or USA style", 0
+mdesc_skin_old_font:              .text "Old menus (.bin) as skins: the built-in font or their own", 0
 mdesc_skin_charset:               .text "All characters of the font, with the selection bar on them", 0
 mdesc_bsx_timesource:             .text "Choose what date and time BS-X games see", 0
 mdesc_bsx_time:                   .text "Set custom time and date for BS-X games", 0

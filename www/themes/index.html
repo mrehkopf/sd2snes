@@ -417,7 +417,7 @@
     if (!menu1 || !v || SkinConv.hasSkinSupport(menu1)) {
       return null;
     }
-    return SkinConv.convert(menu1, v, notes);
+    return SkinConv.convert(menu1, v, notes, { font: document.getElementById("skinFont").checked });
   }
 
   function showSkinStatus() {
@@ -833,6 +833,12 @@
       <br />
       <div id="skincheck">No themed menu loaded yet.</div>
       <ul id="skinnotes"></ul>
+      <p>The skin leaves out the theme's font, so the menu keeps its built-in one: many themes made with
+        the old theme editor have a damaged font. Tick the box to use the theme's font anyway, for plain
+        ASCII, the window frames, the ellipsis and the bullet; all other characters still come from the
+        built-in font (the old menu had half-width katakana where the new one has accented letters).</p>
+      <input type="checkbox" id="skinFont" onchange="showSkinStatus();" />
+      <label for="skinFont">Use the theme's font</label><br />
       <h4>Save it as a skin file</h4>
       <label for="skinName">File name:</label>
       <input type="text" id="skinName" value="theme.skin" />

@@ -679,8 +679,9 @@ uint32_t load_sram_offload(uint8_t* filename, uint32_t base_addr, uint8_t flags)
    zero word is written (at SRAM_SKIN_ADDR). A file of 64 KB, too large for
    a skin, is taken for an old menu ROM, a .thm file for a theme of
    ludufre's fork: these are loaded to SRAM_SKINROM_ADDR and converted into
-   a skin (skinconv.c). Returns a SKIN_STATUS_* code. */
-uint8_t load_skin_file(const char *path) {
+   a skin (skinconv.c); an old menu ROM keeps its own font if old_font is
+   set, else the menu uses its built-in font. Returns a SKIN_STATUS_* code. */
+uint8_t load_skin_file(const char *path, uint8_t old_font) {
   uint32_t size = 0, loaded = 0;
   UINT bytes_read;
   int rom, theme;
@@ -719,7 +720,7 @@ uint8_t load_skin_file(const char *path) {
         size = 0;
       } else if(rom || theme) {
         ticks = getticks();
-        size = rom ? skinconv_menu_rom(SRAM_SKINROM_ADDR, SRAM_SKIN_ADDR)
+        size = rom ? skinconv_menu_rom(SRAM_SKINROM_ADDR, SRAM_SKIN_ADDR, old_font)
                    : skinconv_theme(SRAM_SKINROM_ADDR, size, SRAM_SKINROM_ADDR + SKINCONV_ROM_SIZE,
                                     SRAM_SKIN_ADDR);
         if(size) {
@@ -746,18 +747,19 @@ uint8_t load_skin_file(const char *path) {
 }
 
 /* Load the configured skin (CFG.skin_name: a file in SKIN_BASEDIR, a full
-   path, or empty for the built-in skin). Returns a SKIN_STATUS_* code. */
-uint8_t load_skin(void) {
+   path, or empty for the built-in skin); old_font as for load_skin_file().
+   Returns a SKIN_STATUS_* code. */
+uint8_t load_skin(uint8_t old_font) {
   char path[256];
   if(!CFG.skin_name[0]) {
-    return load_skin_file(NULL);
+    return load_skin_file(NULL, old_font);
   }
   if(CFG.skin_name[0] == '/') {
     snprintf(path, sizeof(path), "%s", CFG.skin_name);
   } else {
     snprintf(path, sizeof(path), "%s%s", SKIN_BASEDIR, CFG.skin_name);
   }
-  return load_skin_file(path);
+  return load_skin_file(path, old_font);
 }
 
 uint32_t migrate_and_load_srm(uint8_t* filename, uint32_t base_addr) {

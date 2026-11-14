@@ -19,7 +19,14 @@ bar and background sprites. This document describes version 1 of the file format
   (`src/skinconv.c`) every time it loads them:
   - Old menu ROMs (`menu.bin` / `m3nu.bin` of v0.1.7d to v1.12.x, stock or themed, exactly 64 KB),
     so a theme's folder can be copied to the card as it is. The conversion is the one of the theme
-    tool's converter (`www/themes/skinconv.js`).
+    tool's converter (`www/themes/skinconv.js`). Their font is left out, so the menu keeps its
+    built-in one: many themes made with the old theme editor have a damaged font. Configuration →
+    Skin → "Font of old menus" (`SkinOldMenuFont` in `/sd2snes/config.yml`, 0: built-in, the
+    default, 1: their own) uses it anyway, for what an old font has in the menu's character set:
+    ASCII, the window characters, the ellipsis and the bullet. All other characters still come
+    from the built-in font: the old fonts have half-width katakana where CP1252 has accented
+    capitals and symbols, no lowercase accented letters, and nothing for the menu's newer symbols.
+    Changing the setting shows the configured skin with each value.
   - Theme files (`.thm`) of the sd2snes fork by ludufre. Their palette (text colors), logo,
     background gradient and selection bar are used; parts a theme leaves out stay as in the
     built-in look, as does the font (the theme's flags that change the font are left out). A

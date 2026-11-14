@@ -61,6 +61,8 @@ SKIN_SRC_CONFIG             = 0         ; CMD_LOAD_SKIN: the configured skin
 SKIN_SRC_SELECTED           = 1         ; the selected file (MCU_PARAM: dir, file entry)
 SKIN_SRC_BUILTIN            = 2         ; CMD_SET_SKIN: none (built-in skin)
 SKIN_SRC_SHOWN              = 3         ; CMD_SET_SKIN: the selected file, already loaded (preview)
+; MCU_PARAM+9 of CMD_LOAD_SKIN/CMD_SET_SKIN: non-zero if an old menu ROM keeps
+; its own font (CFG_SKIN_OLD_MENU_FONT, or the value shown while it is changed)
 
 NUM_CHEATS                  = $CFFFFE
 CHEAT_ADDR                  = $D00000
@@ -191,6 +193,7 @@ CFG_SGB_BIOS_VERSION            = CFG_ADDR+$00B2
 CFG_ENABLE_AUTOSAVE             = CFG_ADDR+$00B3
 CFG_ENABLE_AUTOSAVE_MSU1        = CFG_ADDR+$00B4
 CFG_BUTTON_STYLE                = CFG_ADDR+$00B5
+CFG_SKIN_OLD_MENU_FONT          = CFG_ADDR+$00B6
 
 BCDTime .struct
   s1                             .byte ?

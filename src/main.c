@@ -208,7 +208,7 @@ int main(void) {
     fpga_dspx_reset(1);
     uart_putc('(');
     load_rom((uint8_t*)MENU_FILENAME, SRAM_MENU_ADDR, 0);
-    load_skin();
+    load_skin(CFG.skin_old_menu_font);
     /* force memory size + mapper */
     set_rom_mask(0x3fffff);
     set_mapper(0x7);
@@ -275,7 +275,7 @@ int main(void) {
     uint8_t cmd = 0;
     uint64_t btime = 0;
     uint32_t filesize=0;
-    uint8_t skin_src, skin_status;
+    uint8_t skin_src, skin_status, old_font;
     printf("test sram\n");
     while(!sram_reliable()) cli_entrycheck();
     printf("ok\n");
@@ -455,13 +455,14 @@ int main(void) {
           /* load a skin for the menu to apply: the selected one (preview;
              if it can't be used, the configured one again) or the
              configured one */
+          old_font = snescmd_readbyte(SNESCMD_MCU_PARAM + 9);
           if(snescmd_readbyte(SNESCMD_MCU_PARAM + 8) == SKIN_SRC_SELECTED) {
             get_selected_name(file_lfn);
             printf("Load skin: %s\n", file_lfn);
-            skin_status = load_skin_file((char*)file_lfn);
-            if(skin_status != SKIN_STATUS_OK) load_skin();
+            skin_status = load_skin_file((char*)file_lfn, old_font);
+            if(skin_status != SKIN_STATUS_OK) load_skin(old_font);
           } else {
-            skin_status = load_skin();
+            skin_status = load_skin(old_font);
           }
           sram_writebyte(skin_status, SRAM_SKIN_STATUS);
           cmd=0; /* stay in menu loop */
@@ -472,12 +473,13 @@ int main(void) {
              menu shows it already. A selected file that can't be used
              leaves the configured skin. */
           skin_src = snescmd_readbyte(SNESCMD_MCU_PARAM + 8);
+          old_font = snescmd_readbyte(SNESCMD_MCU_PARAM + 9);
           skin_status = SKIN_STATUS_OK;
           cfg_get_from_menu();
           if(skin_src == SKIN_SRC_SELECTED || skin_src == SKIN_SRC_SHOWN) {
             get_selected_name(file_lfn);
             if(skin_src == SKIN_SRC_SELECTED) {
-              skin_status = load_skin_file((char*)file_lfn);
+              skin_status = load_skin_file((char*)file_lfn, old_font);
             }
             if(skin_status == SKIN_STATUS_OK) {
               cfg_set_skin_name((char*)file_lfn);
@@ -491,7 +493,7 @@ int main(void) {
           }
           cfg_load_to_menu();
           if(skin_src == SKIN_SRC_BUILTIN || skin_status != SKIN_STATUS_OK) {
-            load_skin();
+            load_skin(old_font);
           }
           sram_writebyte(skin_status, SRAM_SKIN_STATUS);
           cmd=0; /* stay in menu loop */

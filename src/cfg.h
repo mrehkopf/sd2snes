@@ -26,6 +26,7 @@
 #define CFG_GSU_SPEED                    ("GSUSpeed")
 #define CFG_SKIN_NAME                    ("SkinName")
 #define CFG_BUTTON_STYLE                 ("ButtonStyle")
+#define CFG_SKIN_OLD_MENU_FONT           ("SkinOldMenuFont")
 #define CFG_CONTROL_TYPE                 ("ControlType")
 #define CFG_MSU_VOLUME_BOOST             ("MSUVolumeBoost")
 #define CFG_1CHIP_TRANSIENT_FIXES        ("1CHIPTransientFixes")
@@ -98,6 +99,7 @@ typedef struct __attribute__ ((__packed__)) _cfg_block {
   uint8_t  enable_autosave;         /* enable automatic saving when SRAM contents change */
   uint8_t  enable_autosave_msu1;    /* enable opportunistic auto saving when SRAM contents change for MSU1 games */
   uint8_t  button_style;            /* buttons in the menu (0: Japan/Europe, 1: USA) */
+  uint8_t  skin_old_menu_font;      /* font of an old menu ROM used as skin (0: built-in, 1: its own) */
 } cfg_t;
 
 int cfg_save(void);

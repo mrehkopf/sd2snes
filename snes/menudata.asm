@@ -48,6 +48,7 @@ menu_enttab_skin:
   .menu_func mtext_skin_choose, skin_menu_choose, mdesc_skin_choose
   .menu_func mtext_skin_builtin, skin_menu_builtin, mdesc_skin_builtin
   .menu_value mtext_skin_buttons, kv_button_style, OPTTYPE_KVBYTE, CFG_BUTTON_STYLE, mdesc_skin_buttons, mfunc_chg_button_style
+  .menu_value mtext_skin_old_font, kv_skin_old_font, OPTTYPE_KVBYTE, CFG_SKIN_OLD_MENU_FONT, mdesc_skin_old_font, mfunc_chg_skin_old_font
   .menu_func mtext_skin_charset, show_charset, mdesc_skin_charset
   .menu_end
 
@@ -282,6 +283,11 @@ kv_bsx_timesource:
 kv_button_style:
   .kv $0000, text_buttons_jp
   .kv $0001, text_buttons_us
+  .kv_end
+
+kv_skin_old_font:
+  .kv $0000, text_skin_font_builtin
+  .kv $0001, text_skin_font_own
   .kv_end
 
 kv_onoff:

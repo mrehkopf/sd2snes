@@ -872,6 +872,24 @@ mfunc_chg_button_style:
   jsr filesel_statusbar
   rtl
 
+; change hook of "Font of old menus": show the configured skin with the font
+; in the dialog. The setting is stored when the dialog is confirmed; B calls
+; the hook again with the stored value. Other skins look the same either way.
+mfunc_chg_skin_old_font:
+  .as
+  .xl
+  sta @l MCU_PARAM+9
+  lda #SKIN_SRC_CONFIG
+  sta @l MCU_PARAM+8
+  lda #CMD_LOAD_SKIN
+  jsr skin_cmd_font
+  jsr reapply_skin
+  lda #$01                      ; the dialog's bar again (reapply_skin set the
+  .param pha                    ; normal one)
+  .call set_bar_color
+  .unparam set_bar_color
+  rtl
+
 ; select a skin (A: SKIN_SRC_SELECTED, the file in MCU_PARAM, or
 ; SKIN_SRC_BUILTIN) and apply it; a file that can't be used as a skin gives
 ; a message, and the skin stays
@@ -998,12 +1016,26 @@ done:
 ; which takes over the cart memory bus, so the CPU must not read from it
 ; (interrupt vectors and handlers) until the MCU is done. The HDMA tables
 ; are in WRAM, and wram_mcu_cmd_pages keeps the sprite pages going.
+; An old menu ROM gets the configured font; skin_cmd_font takes the font
+; from MCU_PARAM+9 as the caller set it.
 skin_cmd:
   php
   sep #$20
   .as
   rep #$10
   .xl
+  pha
+  lda @l CFG_SKIN_OLD_MENU_FONT
+  sta @l MCU_PARAM+9
+  pla
+  bra skin_cmd_send
+skin_cmd_font:
+  php
+  sep #$20
+  .as
+  rep #$10
+  .xl
+skin_cmd_send:
   sei
   pha
   lda #NMITIMEN & ~$80

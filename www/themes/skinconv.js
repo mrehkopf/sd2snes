@@ -3,7 +3,7 @@
  * m3nu.bin, v0.1.7d - v1.12.x, stock or themed) into a menu skin file
  * (see snes/skin-format.md in the sd2snes sources).
  *
- *   SkinConv.convert(rom, offsets[, notes]) -> Uint8Array (the .skin file)
+ *   SkinConv.convert(rom, offsets[, notes[, options]]) -> Uint8Array (the .skin file)
  *
  * rom:     the menu ROM (Uint8Array, file offset = SNES address & $FFFF)
  * offsets: the asset offsets of that ROM, as selectVersion() in index.html
@@ -12,6 +12,9 @@
  *          palette)
  * notes:   optional array; the conversion appends a message for every
  *          chunk it leaves out or adjusts
+ * options: optional; {font: true} converts the menu's font as well. By
+ *          default the skin has no font, and the new menu keeps its
+ *          built-in one (the firmware's default, SkinOldMenuFont: 0).
  *
  * Works in the browser (global SkinConv) and in node (module.exports).
  * The firmware converts menu ROMs used as skins the same way (src/skinconv.c,
@@ -311,8 +314,10 @@
     return records;
   }
 
-  // CRSR: selection bar, normal and active (editing) variant
-  function convertBar(rom, o, notes) {
+  // CRSR: selection bar, normal and active (editing) variant; firstLine:
+  // the bar's first line in the row (1 for the built-in font, which sits a
+  // line lower than the old menu's)
+  function convertBar(rom, o, notes, firstLine) {
     var normal = barRecords(rom, o, 0);
     var active = barRecords(rom, o, 1);
     if (!normal || !active || normal.length !== active.length) {
@@ -323,7 +328,7 @@
     var h = normal.length;
     var payload = new Uint8Array(2 + 8 * h);
     payload[0] = h;
-    payload[1] = 0;                           // starts at the top line of the row
+    payload[1] = firstLine;
     for (var y = 0; y < h; y++) {
       payload.set(normal[y], 2 + 4 * y);
       payload.set(active[y], 2 + 4 * h + 4 * y);
@@ -583,17 +588,20 @@
     return { cgen: cgen, logo: chunk('LOGO', logo) };
   }
 
-  function convert(rom, offsets, notes) {
+  function convert(rom, offsets, notes, options) {
     notes = notes || [];
+    options = options || {};
     if (!(rom instanceof Uint8Array)) {
       rom = new Uint8Array(rom);
     }
     if (!offsets) {
       throw new Error('unknown menu version');
     }
-    var font = convertFont(rom, offsets, notes);
+    // the font must be in the ROM even when it is left out, as in the firmware
+    var font = options.font ? convertFont(rom, offsets, notes)
+                            : (bytes(rom, offsets.font, 256 * 16, 'font'), []);
     var grad = convertGradient(rom, offsets);
-    var bar = convertBar(rom, offsets, notes);
+    var bar = convertBar(rom, offsets, notes, options.font ? 0 : 1);
     var sprites = convertSprites(rom, offsets, notes);
     var lp = convertLogoPalette(rom, offsets, sprites.colors, notes);
     var chunks = lp.cgen.concat(font, [lp.logo, grad, bar, sprites.chunk])

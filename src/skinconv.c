@@ -744,7 +744,7 @@ static uint32_t convert(uint32_t skin_addr, uint8_t parts) {
   return w->out_addr - skin_addr;
 }
 
-uint32_t skinconv_menu_rom(uint32_t rom_addr, uint32_t skin_addr) {
+uint32_t skinconv_menu_rom(uint32_t rom_addr, uint32_t skin_addr, uint8_t old_font) {
   w->rom = rom_addr;
   if(!find_offsets()
      || !in_rom(w->o.font, FONT_SIZE) || !in_rom(w->o.logo, 64 * LOGO_TILES)
@@ -754,8 +754,8 @@ uint32_t skinconv_menu_rom(uint32_t rom_addr, uint32_t skin_addr) {
      || (w->o.oam_data_h && !in_rom(w->o.oam_data_h, OAM_HIGH_BYTES))) {
     return 0;
   }
-  return convert(skin_addr, PART_ALL_COLORS | PART_FONT | PART_LOGO | PART_GRADIENT
-                            | PART_BAR | PART_SPRITES);
+  return convert(skin_addr, PART_ALL_COLORS | (old_font ? PART_FONT : 0) | PART_LOGO
+                            | PART_GRADIENT | PART_BAR | PART_SPRITES);
 }
 
 /* Theme files (.thm) of ludufre's fork: "FXTHEME1", version 1, the number
