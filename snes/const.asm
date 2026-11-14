@@ -373,7 +373,7 @@ text_cheat_kb_title:        .text "Cheat name", 0
 text_cheat_kb_help:         .text "{A}Type  {Y}Space {B}Delete  {L}{R}Move  {SELECT}Clear", 0
 text_cheat_as_gg:           .text "GG:  ", 0
 text_cheat_as_par:          .text "PAR: ", 0
-text_cheat_caret:           .text "^", 0
+text_cheat_cursor:          .text "¯", 0  ; the text cursor: the macron (skin-format.md)
 ; name keyboard, one row of keys after the other (no double quotes: the
 ; YAML parser in the firmware has no escapes)
 cheat_kb_keys:              .text "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ"

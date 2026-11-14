@@ -3042,7 +3042,7 @@ empty:
   sta Frame.print_x
   lda #$07
   sta Frame.print_pal
-  ldx #<>text_cheat_caret
+  ldx #<>text_cheat_cursor
   jsr cheat_print_rom
   lda #HEX_COL                  ; what the code does
   sta Frame.print_x
@@ -3423,7 +3423,7 @@ cheat_keyboard_draw .block
   sta Frame.print_x
   lda #$07
   sta Frame.print_pal
-  ldx #<>text_cheat_caret
+  ldx #<>text_cheat_cursor
   jsr cheat_print_rom
   jsr cheat_keyboard_bar
   plp

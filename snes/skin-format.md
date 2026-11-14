@@ -151,6 +151,8 @@ bitplanes 0+1, then rows of bitplanes 2+3), the left half, then the right half.
 - $8F and $9D, the other characters undefined in CP1252, are reserved for further menu glyphs.
   $90 never shows in text: it introduces a button in the menu's strings. The default font has a
   placeholder there, 16 pixels wide.
+- The macron ($AF, ¯) is the text cursor: the cheat editor shows it in the row below the
+  character being typed, so a macron at the top of the cell reads as an underline.
 - Characters 16 and 20-31 draw the windows: 20-23 the corners (top left, top right, bottom left,
   bottom right), 24 the top and 25 the bottom border, 26 the left and 27 the right border, 28 and
   29 the tees left and right of a window title, 30 and 31 the tees that join a separator line to
