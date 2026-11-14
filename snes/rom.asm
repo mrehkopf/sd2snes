@@ -53,6 +53,7 @@ IRQCODE_MAX     = $40           ; irqcode_ram in data.asm
         .include "near.asm"
         .include "cheat.asm"
         .include "skin.asm"
+        .include "charset.asm"
 
 ; code that runs from RAM, at its load address
 WRAMCODE_LOAD:

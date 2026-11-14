@@ -84,6 +84,7 @@ mtext_cfg_skin:                   .text "Skin", 0
 mtext_skin_choose:                .text "Choose a skin…", 0
 mtext_skin_builtin:               .text "Use the built-in skin", 0
 mtext_skin_buttons:               .text "Buttons", 0
+mtext_skin_charset:               .text "Character table", 0
 text_buttons_jp:                  .text "Japan/Europe", 0
 text_buttons_us:                  .text "USA", 0
 mtext_bsx_timesource:             .text "BS-X clock", 0
@@ -137,6 +138,7 @@ mdesc_cfg_skin:                   .text "Change the look of the menu", 0
 mdesc_skin_choose:                .text "Pick a skin file in /sd2snes/skins", 0
 mdesc_skin_builtin:               .text "Go back to the original look", 0
 mdesc_skin_buttons:               .text "Controller buttons in help texts: colored or USA style", 0
+mdesc_skin_charset:               .text "All characters of the font, with the selection bar on them", 0
 mdesc_bsx_timesource:             .text "Choose what date and time BS-X games see", 0
 mdesc_bsx_time:                   .text "Set custom time and date for BS-X games", 0
 mdesc_scic_enable:                .text "Required for SuperCIC enhanced features", 0
@@ -206,6 +208,8 @@ text_statusbar_keys: .text "{A}Select  {B}Back  {X}Menu  {Y}Context", 0
 text_statusbar_skin: .text "{A}Select  {B}Back", 0
 text_statusbar_spc: .text "B:Back", 0
 text_statusbar_menu: .text "A:Select B:Back", 0
+text_charset_cols:  .text "0 1 2 3 4 5 6 7 8 9 A B C D E F", 0
+text_charset_help:  .text "{UP}{DOWN}Move  {A}Active bar  {B}Back", 0
 text_last:          .text "Recent games", 0
 text_favorite:      .text "Favorite games", 0
 text_system:        .text "CPU/PPU1/PPU2: a/b/c        VMode: x0Hz", 0

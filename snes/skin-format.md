@@ -156,6 +156,10 @@ bitplanes 0+1, then rows of bitplanes 2+3), the left half, then the right half.
 
 Like `CGEN`, a skin may contain several `FONT` chunks, each replacing its range of characters.
 
+The menu shows all 256 characters of the font in use under Configuration → Skin → Character
+table, every character on BG1 and so with both halves of its cell. Up and down move the
+selection bar over the rows, and A switches between its normal and its active look.
+
 ### Buttons
 
 The menu shows controller buttons in its help texts with characters 0-15, 16x8 pixels each, always

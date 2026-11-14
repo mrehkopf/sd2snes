@@ -48,6 +48,7 @@ menu_enttab_skin:
   .menu_func mtext_skin_choose, skin_menu_choose, mdesc_skin_choose
   .menu_func mtext_skin_builtin, skin_menu_builtin, mdesc_skin_builtin
   .menu_value mtext_skin_buttons, kv_button_style, OPTTYPE_KVBYTE, CFG_BUTTON_STYLE, mdesc_skin_buttons, mfunc_chg_button_style
+  .menu_func mtext_skin_charset, show_charset, mdesc_skin_charset
   .menu_end
 
 menu_enttab_bsx:
