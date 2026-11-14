@@ -500,11 +500,40 @@ static void glyph(uint8_t *g, int c) {
   rom_read(g, w->o.font + 16 * c, 16);
 }
 
-/* FONT: 2bpp 8x8 (16 bytes) -> 4bpp 16x8 (64 bytes), characters 16-255 */
+/* character c of the skin's font (2bpp 8x8) in g; the separator line and
+   tees are in w->glyph[0-2] (out_font) */
+static void font_glyph(uint8_t *g, int c) {
+  if(c == SEPARATOR_CHAR) {
+    memcpy(g, w->glyph[0], 16);
+  } else if(c == LEFT_TEE_CHAR) {
+    memcpy(g, w->glyph[1], 16);
+  } else if(c == RIGHT_TEE_CHAR) {
+    memcpy(g, w->glyph[2], 16);
+  } else if(c == OLD_ELLIPSIS_CHAR || c == OLD_ELLIPSIS_CHAR + 1) {
+    memset(g, 0, 16);
+  } else if(c == ELLIPSIS_CHAR1) {
+    glyph(g, OLD_ELLIPSIS_CHAR);
+  } else if(c == ELLIPSIS_CHAR2) {
+    glyph(g, OLD_ELLIPSIS_CHAR + 1);
+  } else if(c == BULLET_CHAR) {
+    glyph(g, OLD_BULLET_CHAR);
+    if(glyph_empty(g)) {
+      glyph(g, BULLET_CHAR);
+      if(glyph_empty(g)) memcpy(g, bullet, 16);
+    }
+  } else {
+    glyph(g, c);
+  }
+}
+
+/* FONT: 2bpp 8x8 (16 bytes) -> 4bpp 16x8 (64 bytes), characters 16-255
+   that have pixels, one chunk per run of them. The empty ones keep the
+   menu's built-in characters: old fonts have no lowercase accented letters,
+   for instance, and nothing for the menu's newer symbols. */
 static void out_font(void) {
   uint8_t *line = w->glyph[0], *left = w->glyph[1], *right = w->glyph[2],
           *g = w->glyph[3];
-  int c;
+  int c, first, count;
   /* characters 16, 30 and 31 were unused before */
   glyph(line, LINE_CHAR);
   glyph(g, LEFT_CHAR);
@@ -515,33 +544,23 @@ static void out_font(void) {
     memcpy(left, left_tee, 16);
     memcpy(right, right_tee, 16);
   }
-  out_chunk("FONT", 4 + (256 - FIRST_CHAR) * 64);
-  out_word(FIRST_CHAR);
-  out_word(256 - FIRST_CHAR);
-  for(c = FIRST_CHAR; c < 256; c++) {
-    if(c == SEPARATOR_CHAR) {
-      memcpy(g, line, 16);
-    } else if(c == LEFT_TEE_CHAR) {
-      memcpy(g, left, 16);
-    } else if(c == RIGHT_TEE_CHAR) {
-      memcpy(g, right, 16);
-    } else if(c == OLD_ELLIPSIS_CHAR || c == OLD_ELLIPSIS_CHAR + 1) {
-      memset(g, 0, 16);
-    } else if(c == ELLIPSIS_CHAR1) {
-      glyph(g, OLD_ELLIPSIS_CHAR);
-    } else if(c == ELLIPSIS_CHAR2) {
-      glyph(g, OLD_ELLIPSIS_CHAR + 1);
-    } else if(c == BULLET_CHAR) {
-      glyph(g, OLD_BULLET_CHAR);
-      if(glyph_empty(g)) {
-        glyph(g, BULLET_CHAR);
-        if(glyph_empty(g)) memcpy(g, bullet, 16);
-      }
-    } else {
-      glyph(g, c);
+  for(first = FIRST_CHAR; first < 256; first += count) {
+    for(count = 0; first + count < 256; count++) {
+      font_glyph(g, first + count);
+      if(glyph_empty(g)) break;
     }
-    out_bytes(g, 16);
-    out_zero(64 - 16);
+    if(!count) {
+      count = 1;
+      continue;
+    }
+    out_chunk("FONT", 4 + 64 * count);
+    out_word(first);
+    out_word(count);
+    for(c = first; c < first + count; c++) {
+      font_glyph(g, c);
+      out_bytes(g, 16);
+      out_zero(64 - 16);
+    }
   }
 }
 

@@ -186,7 +186,10 @@
     }));
   }
 
-  // FONT: 256 characters, 2bpp 8x8 (16 bytes) -> 4bpp 16x8 (64 bytes)
+  // FONT: 2bpp 8x8 (16 bytes) -> 4bpp 16x8 (64 bytes), characters 16-255
+  // that have pixels, one chunk per run of them. The empty ones keep the
+  // menu's built-in characters: old fonts have no lowercase accented
+  // letters, for instance, and nothing for the menu's newer symbols.
   function convertFont(rom, o, notes) {
     var font = bytes(rom, o.font, 256 * 16, 'font');
     var payload = new Uint8Array(256 * 64);
@@ -220,11 +223,24 @@
     payload.set(left && right ? glyph(LINE_CHAR) : SEPARATOR, 64 * SEPARATOR_CHAR);
     payload.set(left && right ? left : LEFT_TEE, 64 * LEFT_TEE_CHAR);
     payload.set(left && right ? right : RIGHT_TEE, 64 * RIGHT_TEE_CHAR);
-    // characters 16-255: 0-15 are the new menu's button graphics
-    var range = new Uint8Array(4 + (256 - FIRST_CHAR) * 64);
-    range.set([FIRST_CHAR, 0, 256 - FIRST_CHAR, 0], 0);
-    range.set(payload.subarray(64 * FIRST_CHAR), 4);
-    return chunk('FONT', range);
+    // characters 16-255 (0-15 are the new menu's button graphics) with pixels
+    var drawn = function (c) {
+      return payload.subarray(64 * c, 64 * c + 64).some(function (b) { return b !== 0; });
+    };
+    var chunks = [];
+    for (var first = FIRST_CHAR, count; first < 256; first += count) {
+      for (count = 0; first + count < 256 && drawn(first + count); count++) {
+      }
+      if (!count) {
+        count = 1;
+        continue;
+      }
+      var range = new Uint8Array(4 + 64 * count);
+      range.set([first, 0, count, 0], 0);
+      range.set(payload.subarray(64 * first, 64 * (first + count)), 4);
+      chunks.push(chunk('FONT', range));
+    }
+    return chunks;
   }
 
   // GRAD: hdma_pal_src wrote color 0 (HDMA channel 1 set the CGRAM address
@@ -575,7 +591,7 @@
     var bar = convertBar(rom, offsets, notes);
     var sprites = convertSprites(rom, offsets, notes);
     var lp = convertLogoPalette(rom, offsets, sprites.colors, notes);
-    var chunks = lp.cgen.concat([font, lp.logo, grad, bar, sprites.chunk])
+    var chunks = lp.cgen.concat(font, [lp.logo, grad, bar, sprites.chunk])
       .filter(function (c) { return c; });
     var size = chunks.reduce(function (sum, c) { return sum + c.length; }, 0);
     var skin = new Uint8Array(size);
