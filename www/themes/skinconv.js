@@ -55,6 +55,8 @@
   // has its ellipsis in $81 + $8D (undefined in CP1252) and the bullet in
   // 149 (CP1252)
   var OLD_ELLIPSIS_CHAR = 127, OLD_BULLET_CHAR = 129;
+  // old fonts: half-width katakana (JIS X 0201) where the new menu has CP1252
+  var OLD_KANA_FIRST = 0xa1, OLD_KANA_LAST = 0xdf;
   var ELLIPSIS_CHARS = [0x81, 0x8d];
   var BULLET_CHAR = 149;
   var BULLET = [0x00, 0x00, 0x00, 0x60, 0x60, 0x90, 0x60, 0x90,
@@ -189,7 +191,9 @@
   // FONT: 2bpp 8x8 (16 bytes) -> 4bpp 16x8 (64 bytes), characters 16-255
   // that have pixels, one chunk per run of them. The empty ones keep the
   // menu's built-in characters: old fonts have no lowercase accented
-  // letters, for instance, and nothing for the menu's newer symbols.
+  // letters, for instance, and nothing for the menu's newer symbols. Their
+  // half-width katakana are left out, as the new menu's character set is
+  // CP1252.
   function convertFont(rom, o, notes) {
     var font = bytes(rom, o.font, 256 * 16, 'font');
     var payload = new Uint8Array(256 * 64);
@@ -203,6 +207,7 @@
       return glyph(c).every(function (b) { return b === 0; });
     };
     payload.fill(0, 64 * OLD_ELLIPSIS_CHAR, 64 * (OLD_BULLET_CHAR + 1));
+    payload.fill(0, 64 * OLD_KANA_FIRST, 64 * (OLD_KANA_LAST + 1));
     payload.set(glyph(OLD_ELLIPSIS_CHAR), 64 * ELLIPSIS_CHARS[0]);
     payload.set(glyph(OLD_ELLIPSIS_CHAR + 1), 64 * ELLIPSIS_CHARS[1]);
     if (!empty(OLD_BULLET_CHAR)) {

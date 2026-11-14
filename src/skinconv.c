@@ -37,6 +37,8 @@ extern uint32_t ptrcache[QSORT_MAXELEM];
    bottom border, the tees are made from its border characters, if it has
    usable ones) */
 #define FIRST_CHAR        16      /* old characters 0-15 were never shown */
+#define OLD_KANA_FIRST    0xa1    /* old fonts: half-width katakana (JIS X 0201), */
+#define OLD_KANA_LAST     0xdf    /* where the menu has CP1252 */
 #define OLD_ELLIPSIS_CHAR 127     /* 127 + 128; new menu: $81 + $8D */
 #define OLD_BULLET_CHAR   129
 #define ELLIPSIS_CHAR1    0x81
@@ -509,7 +511,8 @@ static void font_glyph(uint8_t *g, int c) {
     memcpy(g, w->glyph[1], 16);
   } else if(c == RIGHT_TEE_CHAR) {
     memcpy(g, w->glyph[2], 16);
-  } else if(c == OLD_ELLIPSIS_CHAR || c == OLD_ELLIPSIS_CHAR + 1) {
+  } else if(c == OLD_ELLIPSIS_CHAR || c == OLD_ELLIPSIS_CHAR + 1
+            || (c >= OLD_KANA_FIRST && c <= OLD_KANA_LAST)) {
     memset(g, 0, 16);
   } else if(c == ELLIPSIS_CHAR1) {
     glyph(g, OLD_ELLIPSIS_CHAR);
@@ -529,7 +532,8 @@ static void font_glyph(uint8_t *g, int c) {
 /* FONT: 2bpp 8x8 (16 bytes) -> 4bpp 16x8 (64 bytes), characters 16-255
    that have pixels, one chunk per run of them. The empty ones keep the
    menu's built-in characters: old fonts have no lowercase accented letters,
-   for instance, and nothing for the menu's newer symbols. */
+   for instance, and nothing for the menu's newer symbols. Their half-width
+   katakana are left out, as the menu's character set is CP1252. */
 static void out_font(void) {
   uint8_t *line = w->glyph[0], *left = w->glyph[1], *right = w->glyph[2],
           *g = w->glyph[3];
