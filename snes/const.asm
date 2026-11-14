@@ -187,6 +187,7 @@ text_skin_revert:           .text "Revert", 0
 mdesc_skin_revert:          .text "Go back to the skin from before", 0
 text_skin_err_read:         .text "Could not read the skin file.", 0
 text_skin_err_format:       .text "This file can't be used as a skin.", 0
+text_skin_err_none:         .text "No skins in /sd2snes/skins.", 0
 text_skins_folder:          .text "/sd2snes/skins", 0
 text_filesel_context_add_to_favorites: .text "Add to favorites", 0
 mdesc_filesel_context_add_to_favorites: .text "Add the selected file to favorites", 0
@@ -202,6 +203,7 @@ mdesc_filesel_set_as_autoboot: .text "Boot this ROM automatically on next power-
 
 text_statusbar_play: .text "A:Play B:Back X:Menu", 0
 text_statusbar_keys: .text "{A}Select  {B}Back  {X}Menu  {Y}Context", 0
+text_statusbar_skin: .text "{A}Select  {B}Back", 0
 text_statusbar_spc: .text "B:Back", 0
 text_statusbar_menu: .text "A:Select B:Back", 0
 text_last:          .text "Recent games", 0

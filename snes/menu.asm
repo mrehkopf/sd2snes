@@ -94,11 +94,22 @@ filesel_contextmenu_skin:
   lda wram(skin_action)
   cmp #SKIN_ACTION_PREVIEW
   bne +
-  jmp skin_preview
+  jsr skin_preview
+  bra filesel_contextmenu_skin_done
 + cmp #SKIN_ACTION_USE
-  bne +
+  bne filesel_contextmenu_skin_done
   lda #SKIN_SRC_SELECTED
-  jmp skin_set
+  jsr skin_set
+filesel_contextmenu_skin_done:
+; a skin put to use ends the skin chooser, if it runs (skin_chooser clears
+; skin_exit when it starts)
+  lda wram(skin_action)
+  cmp #SKIN_ACTION_USE
+  bne +
+  lda @l SKIN_STATUS
+  bne +
+  lda #$01
+  sta wram(skin_exit)
 + rts
 
 filesel_favorites_contextmenu:
@@ -391,8 +402,6 @@ show_menu_loop:
 show_menu_cont:
     sep #$20
     .as
-    lda wram(menu_close_all)
-    bne show_menu_out
 ;    jsr pop_window
     jsr show_menu_entries
     jmp show_menu_loop

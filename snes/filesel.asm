@@ -25,7 +25,6 @@ filesel_init:
   stx direntry_xscroll
   stx direntry_xscroll_state
   stx skin_dir_depth
-  stz menu_close_all
   lda #$01
   sta filesel_dirty
   rep #$20
@@ -44,28 +43,30 @@ filesel_init:
   rts
 
 fileselloop:
+  jsr filesel_frame
+  bra fileselloop
+
+; one frame of the file browser: wait for the NMI, act on the pad, redraw
+; what changed (also run by skin_chooser)
+filesel_frame:
   sep #$20
   .as
   rep #$10
   .xl
-  lda isr_done
+- lda isr_done
   lsr
-  bcc fileselloop
+  bcc -
   stz isr_done
   jsr printtime
   jsr filesel_updates ; update stuff, check keys etc
   lda filesel_dirty   ; is there ANY reason to redraw the menu?
   cmp #$01
-  beq fileselloop_redraw ; then do
-  jsr scroll_direntry
-  bra fileselloop
-fileselloop_redraw:
-  stz filesel_dirty
+  beq +               ; then do
+  jmp scroll_direntry
++ stz filesel_dirty
   jsr filesel_statusbar
   jsr filesel_redraw
-  jsr filesel_cleanup ; update phase 2
-  bra fileselloop
-  rts
+  jmp filesel_cleanup ; update phase 2
 
 filesel_cleanup:
   sep #$20
@@ -527,12 +528,16 @@ filesel_set_bar:
   rts
 
 filesel_key_select:
+  ldx skin_dir_depth            ; not in the skin chooser
+  bne +
   jsl select_favorite_file
-  rts
++ rts
 
 filesel_key_start:
+  ldx skin_dir_depth            ; not in the skin chooser
+  bne +
   jsl select_last_file
-  rts
++ rts
 
 filesel_key_b:
   stz direntry_xscroll
@@ -759,96 +764,12 @@ push_dirlog:
   plp
   rts
 
-; open the skins folder (configuration menu, "Choose a skin..."); leaving it
-; upwards returns to the current directory (select_parent)
-skin_open_folder:
+; show the directory from the position saved at dirlog_idx by push_dirlog
+dirlog_restore:
   php
-  phd
   rep #$30
   .al
   .xl
-  lda #$0000
-  tcd
-  lda wram(skin_dir_depth)
-  bne skin_open_folder_out      ; already in there
-  sep #$20
-  .as
-  ldx #$0000                    ; save the current directory
-- lda @l FILESEL_CWD,x
-  sta wram(skin_saved_cwd),x
-  beq +
-  inx
-  cpx #255
-  bne -
-  lda #$00
-  sta wram(skin_saved_cwd),x
-+ jsr push_dirlog
-  rep #$20
-  .al
-  lda wram(dirlog_idx)
-  sta wram(skin_dir_depth)
-  sep #$20
-  .as
-  ldx #$0000
-- lda @l text_skins_folder,x
-  sta @l FILESEL_CWD,x
-  beq +
-  inx
-  bra -
-+ jsr filesel_open_cwd
-skin_open_folder_out:
-  pld
-  plp
-  rts
-
-select_parent:
-  rep #$20
-  .al
-  lda wram(skin_dir_depth)      ; leaving the skins folder opened by
-  beq +                         ; skin_open_folder: back to where it was
-  cmp wram(dirlog_idx)          ; opened
-  bne +
-  lda #$0000
-  sta wram(skin_dir_depth)
-  sep #$20
-  .as
-  ldx #$0000
-- lda wram(skin_saved_cwd),x
-  sta @l FILESEL_CWD,x
-  beq parent_do_chdir
-  inx
-  bra -
-+
-; truncate last subdirectory
-  sep #$20
-  .as
-  ldx #$0000
-- lda @l FILESEL_CWD,x
-  beq parent_end_found
-  inx
-  bra -
-parent_end_found:
-  cpx #$0001
-  beq cwd_is_root
-- lda @l FILESEL_CWD,x
-  cmp #$2f
-  beq +
-  dex
-  bra -
-+ cpx #$0000
-  bne +
-  inx
-+ lda #$00
-  sta @l FILESEL_CWD,x
-  bra parent_do_chdir
-cwd_is_root:
-  rts
-parent_do_chdir:
-  jsr filesel_request_filelist
-  lda wram(dirlog_idx)
-  sec
-  sbc #$0008
-  sta wram(dirlog_idx)
   ldy #$0000
   lda [<dirlog_idx,d],y ; load dirstart_addr
   sta wram(dirstart_addr)
@@ -878,6 +799,150 @@ parent_do_chdir:
   .as
   lda #$01
   sta wram(filesel_dirty)
+  plp
+  rts
+
+; the skin chooser (Configuration -> Skin -> "Choose a skin..."): the file
+; browser in the skins folder, over the menu, with only subdirectories and
+; skins and no way up out of the folder. B in the skins folder, or a skin put
+; to use (filesel_contextmenu_skin), returns to the menu; the file browser is
+; back where it was.
+skin_chooser:
+  php
+  phb
+  phd
+  sep #$20
+  .as
+  rep #$10
+  .xl
+  lda #$00                      ; DB and D of the file browser
+  pha
+  plb
+  pea $0000
+  pld
+  lda #$02                      ; keep the menu under the file list
+  sta window_x
+  lda #$09
+  sta window_y
+  lda #60
+  sta window_w
+  lda #18
+  sta window_h
+  jsr push_window
+  ldx #$0000                    ; the file browser's directory and position
+- lda @l FILESEL_CWD,x
+  sta skin_saved_cwd,x
+  beq +
+  inx
+  cpx #255
+  bne -
+  lda #$00
+  sta skin_saved_cwd,x
++ jsr push_dirlog
+  rep #$20
+  .al
+  lda dirlog_idx                ; the skins folder's level
+  sta skin_dir_depth
+  sep #$20
+  .as
+  ldx #$0000
+- lda @l text_skins_folder,x
+  sta @l FILESEL_CWD,x
+  beq +
+  inx
+  bra -
++ stz skin_exit
+  jsr filesel_open_cwd
+  lda @l ROOT_DIR+2             ; nothing in the folder, or no folder (an
+  bne +                         ; empty list has nothing to select): say so
+  stz cheat_msg_timer           ; and go back
+  ldx #<>text_skin_err_none
+  ldy #<>space64+64             ; no help text (empty string)
+  jsr cheat_alert
+  bra skin_chooser_leave
++ jsr cheat_clear_statusbar     ; (the chooser's text is shorter)
+  jsr filesel_statusbar
+- jsr filesel_frame
+  sep #$20
+  .as
+  lda skin_exit
+  beq -
+; Leaving reads the file browser's directory again, because the skins folder's
+; list took its place at ROOT_DIR. That takes as long as opening the directory
+; (over a second for a large one). A file browser with a listing buffer of its
+; own for each use would keep the list instead.
+skin_chooser_leave:
+  rep #$20
+  .al
+  lda skin_dir_depth            ; back to the file browser: its entry
+  sec                           ; from push_dirlog above
+  sbc #$0008
+  sta dirlog_idx
+  stz skin_dir_depth            ; (its list of file types again)
+  sep #$20
+  .as
+  ldx #$0000
+- lda skin_saved_cwd,x
+  sta @l FILESEL_CWD,x
+  beq +
+  inx
+  bra -
++ jsr filesel_request_filelist
+  jsr dirlog_restore
+  jsr pop_window
+  jsr filesel_statusbar
+  pld
+  plb
+  plp
+  rts
+  .cerror (`text_skin_err_none) != `text_cheat, "cheat_alert prints from the bank of text_cheat"
+
+select_parent:
+  rep #$20
+  .al
+  lda wram(skin_dir_depth)      ; B in the skins folder of the skin chooser
+  beq +                         ; ends it (no "../" there)
+  cmp wram(dirlog_idx)
+  bne +
+  sep #$20
+  .as
+  lda #$01
+  sta wram(skin_exit)
+  rts
++
+; truncate last subdirectory
+  sep #$20
+  .as
+  ldx #$0000
+- lda @l FILESEL_CWD,x
+  beq parent_end_found
+  inx
+  bra -
+parent_end_found:
+  cpx #$0001
+  beq cwd_is_root
+- lda @l FILESEL_CWD,x
+  cmp #$2f
+  beq +
+  dex
+  bra -
++ cpx #$0000
+  bne +
+  inx
++ lda #$00
+  sta @l FILESEL_CWD,x
+  rep #$20
+  .al
+  lda wram(dirlog_idx)          ; first: filesel_request_filelist lists
+  sec                           ; "../" by the level
+  sbc #$0008
+  sta wram(dirlog_idx)
+  sep #$20
+  .as
+  jsr filesel_request_filelist
+  jmp dirlog_restore
+cwd_is_root:
+  .as
   rts
 
 select_spc:
@@ -909,19 +974,9 @@ wait_spc:
   rts
 
 filesel_key_x:
-  sep #$20
-  .as
-  lda #$00
-  sta wram(skin_action)
-  jsr mainmenu
-  sep #$20
-  .as
-  lda #$00
-  sta wram(menu_close_all)
-  lda wram(skin_action)
-  cmp #SKIN_ACTION_CHOOSE
+  ldx skin_dir_depth            ; not in the skin chooser
   bne +
-  jsr skin_open_folder
+  jsr mainmenu
 + rts
 
 filesel_key_y:
@@ -1021,17 +1076,23 @@ setup_224_adjsel:
   plp
   rts
 
+; the status bar of the file browser or of the skin chooser
 filesel_statusbar:
   pha
   phx
   php
-  sep #$20
-  .as
-  rep #$10
+  rep #$30
+  .al
   .xl
+  ldx #<>text_statusbar_keys
+  lda @l wram(skin_dir_depth)
+  beq +
+  ldx #<>text_statusbar_skin
++ sep #$20
+  .as
   lda #`text_statusbar_keys
   .param pha
-  .param pea, <>text_statusbar_keys
+  .param phx
   lda #$02
   .param pha
   lda @l wram(listdisp)
@@ -1048,6 +1109,7 @@ filesel_statusbar:
   plx
   pla
   rts
+  .cerror (`text_statusbar_skin) != `text_statusbar_keys, "filesel_statusbar prints from the bank of text_statusbar_keys"
 
 ; print a list of games (recent games or favorites: 256 bytes per entry)
 ; into the list window (last_win_*), one per row
@@ -1584,24 +1646,31 @@ filesel_request_filelist:
   sta @l MCU_PARAM+2
   lda #`ROOT_DIR
   sta @l MCU_PARAM+6
-  lda #TYPE_PARENT
-  sta @l MCU_PARAM+8
-  lda #TYPE_SUBDIR
-  sta @l MCU_PARAM+9
-  lda #TYPE_ROM
-  sta @l MCU_PARAM+10
-  lda #TYPE_SPC
-  sta @l MCU_PARAM+11
-  lda #TYPE_SKIN
-  sta @l MCU_PARAM+12
-  lda #$00
-  sta @l MCU_PARAM+13
-  sta @l SNES_CMD
-  lda #CMD_READDIR
-  sta @l MCU_CMD
   lda #$00
   pha
   plb
+; MCU_PARAM+8: the types to list
+  rep #$20
+  .al
+  ldx #$0000                    ; file browser: all
+  lda wram(skin_dir_depth)
+  beq +
+  ldx #filesel_types_skin - filesel_types
+  cmp wram(dirlog_idx)
+  beq +                         ; skin chooser in the skins folder
+  ldx #filesel_types_skin_sub - filesel_types
++ sep #$20
+  .as
+  ldy #$0000
+- lda @l filesel_types,x
+  sta MCU_PARAM+8,y
+  beq +
+  inx
+  iny
+  bra -
++ sta @l SNES_CMD
+  lda #CMD_READDIR
+  sta @l MCU_CMD
   jsr hide_cursor
   jsr draw_loading_window
 filesel_request_filelist_wait_mcu:
@@ -1623,3 +1692,11 @@ filesel_request_filelist_wait_mcu:
   plb
   plp
   rts
+
+; file types for CMD_READDIR (filesel_request_filelist), NUL-terminated
+filesel_types:
+  .byte TYPE_PARENT, TYPE_SUBDIR, TYPE_ROM, TYPE_SPC, TYPE_SKIN, 0
+filesel_types_skin_sub:         ; skin chooser, below the skins folder
+  .byte TYPE_PARENT
+filesel_types_skin:             ; skin chooser, in the skins folder
+  .byte TYPE_SUBDIR, TYPE_SKIN, 0

@@ -828,7 +828,6 @@ oamt_out:
 
 SKIN_ACTION_PREVIEW = 1         ; skin_action: set by the menu functions and
 SKIN_ACTION_USE = 2             ; carried out after the menu has closed
-SKIN_ACTION_CHOOSE = 3
 
 ; menu functions (entered with RTL, A 8-bit, DB = bank of the menu table)
 skin_menu_preview:
@@ -855,10 +854,7 @@ skin_menu_revert:
 skin_menu_choose:
   .as
   .xl
-  lda #SKIN_ACTION_CHOOSE
-  sta wram(skin_action)
-  lda #$01                      ; back to the file browser
-  sta wram(menu_close_all)
+  jsr skin_chooser              ; over the menu, which stays open
   rtl
 
 skin_menu_builtin:
