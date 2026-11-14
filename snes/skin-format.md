@@ -142,8 +142,8 @@ bitplanes 0+1, then rows of bitplanes 2+3), the left half, then the right half.
   names: together they are its ellipsis ("…" in the menu sources), so it can look different from
   the 8 pixel CP1252 ellipsis (133). The bullet in menu entries is 149 (•).
 - $8F and $9D, the other characters undefined in CP1252, are reserved for further menu glyphs.
-  $90 never shows: it introduces a button in the menu's strings. The default font has a
-  placeholder there.
+  $90 never shows in text: it introduces a button in the menu's strings. The default font has a
+  placeholder there, 16 pixels wide.
 - Characters 16 and 20-31 draw the windows: 20-23 the corners (top left, top right, bottom left,
   bottom right), 24 the top and 25 the bottom border, 26 the left and 27 the right border, 28 and
   29 the tees left and right of a window title, 30 and 31 the tees that join a separator line to

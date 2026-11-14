@@ -26,7 +26,8 @@ PALETTES = {
 }
 FIRST_SLOT = {2: 4, 3: 4, 4: 1}
 # print.inc: introduces a button in the menu's strings and never shows as a
-# character. The art marks it with a placeholder that fills the whole cell.
+# character in them. The art marks it with a placeholder that fills the whole
+# cell.
 BUTTON_CODE = 0x90
 NAMES = ['A (SFC)', 'B (SFC)', 'X (SFC)', 'Y (SFC)', 'A (US)', 'B (US)', 'X (US)', 'Y (US)',
          'L', 'R', 'START', 'SELECT', 'up', 'down', 'left', 'right']
@@ -50,21 +51,23 @@ def main(png):
         return [[px[cx + x, cy + y] for x in range(16)] for y in range(8)]
 
     # text: 8 pixels wide (the left half; BG2 shows nothing else), color =
-    # 2bpp value, in bitplanes 0+1
+    # 2bpp value, in bitplanes 0+1. The placeholder keeps both halves: only
+    # the menu's character table shows it, on BG1.
     text = bytearray(240 * 64)
     for c in range(16, 256):
         rows = cell(c)
-        if c != BUTTON_CODE and any(rows[y][x] for y in range(8) for x in range(8, 16)):
+        width = 16 if c == BUTTON_CODE else 8
+        if any(rows[y][x] for y in range(8) for x in range(width, 16)):
             print('warning: character %d is wider than 8 pixels, cut to the left half' % c,
                   file=sys.stderr)
         for y in range(8):
-            for x in range(8):
+            for x in range(width):
                 v = rows[y][x]
                 if v > 3:
                     sys.exit('character %d uses color %d (text: 0-3)' % (c, v))
                 for b in range(2):
                     if v >> b & 1:
-                        text[64 * (c - 16) + 2 * y + b] |= 0x80 >> x
+                        text[64 * (c - 16) + 32 * (x // 8) + 2 * y + b] |= 0x80 >> x % 8
     open(os.path.join(here, 'font.chr'), 'wb').write(text)
 
     chr_data = bytearray(16 * 64)
