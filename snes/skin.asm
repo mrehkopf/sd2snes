@@ -239,7 +239,9 @@ irq_obsel:
 ; the timer flag and does the work of irq_obsel. No WAI: the FPGA starts MCU
 ; memory accesses at the end of a CPU bus cycle, which WAI may hold off, and
 ; the MCU can echo the command and be done with it before the next timer
-; event. Returns at the start of the VBlank after the MCU is done.
+; event. Returns at the start of the VBlank after the MCU is done. The screen
+; fades out meanwhile, one brightness step a frame, as the NMI would with
+; SKIN_FADE_SPEED (skin_cmd).
 .section wramcode
 wram_mcu_cmd_pages .block
   .as
@@ -293,6 +295,17 @@ run:
   .obsel_step
   lda $4211                     ; again: read within 4 master cycles of being
                                 ; set, the flag stays set
+  sep #$20                      ; in VBlank (the step of line 225, once a
+  .as                           ; frame; DB = 0): the next step of the fade
+  bit $4212
+  bpl +
+  lda cur_bright
+  beq +
+  dec a
+  sta cur_bright
+  sta $2100
++ rep #$20
+  .al
   pla
   plp
   rts
@@ -828,6 +841,8 @@ oamt_out:
 
 SKIN_ACTION_PREVIEW = 1         ; skin_action: set by the menu functions and
 SKIN_ACTION_USE = 2             ; carried out after the menu has closed
+SKIN_FADE_SPEED = 1             ; frames per brightness step of the fades around
+                                ; a skin change (skin_cmd, skin_fade_in)
 
 ; menu functions (entered with RTL, A 8-bit, DB = bank of the menu table)
 skin_menu_preview:
@@ -926,6 +941,7 @@ skin_check .block
   lda #$00
   pha
   plb
+  jsr skin_fade_in              ; (the skin stays as it was)
   pla
   ldx #<>text_skin_err_format
   cmp #SKIN_STATUS_ERR_READ
@@ -1017,7 +1033,9 @@ done:
 ; (interrupt vectors and handlers) until the MCU is done. The HDMA tables
 ; are in WRAM, and wram_mcu_cmd_pages keeps the sprite pages going.
 ; An old menu ROM gets the configured font; skin_cmd_font takes the font
-; from MCU_PARAM+9 as the caller set it.
+; from MCU_PARAM+9 as the caller set it. The screen fades out while the MCU
+; loads (wram_mcu_cmd_pages) and is black when this returns; reapply_skin
+; fades it in again, or skin_check if the skin can't be used.
 skin_cmd:
   php
   sep #$20
@@ -1036,6 +1054,13 @@ skin_cmd_font:
   rep #$10
   .xl
 skin_cmd_send:
+  pha
+  lda #SKIN_FADE_SPEED          ; fade out: wram_mcu_cmd_pages does it while
+  sta wram(fade_speed)          ; the MCU loads, the NMI the rest
+  lda #$00
+  sta wram(fade_count)
+  sta wram(tgt_bright)
+  pla
   sei
   pha
   lda #NMITIMEN & ~$80
@@ -1044,8 +1069,11 @@ skin_cmd_send:
   jsl wram_mcu_cmd_pages        ; returns at the start of VBlank
   lda #NMITIMEN
   sta @l $004200                ; VBlank NMI, H/V timer IRQ, auto joypad read
+- lda wram(cur_bright)          ; the rest of the fade, if the MCU was quicker
+  bne -
   plp
   rts
+  .cerror SKIN_FADE_SPEED != 1, "wram_mcu_cmd_pages fades one step a frame, as SKIN_FADE_SPEED 1"
 
 ; apply the skins again after the MCU has loaded another one. The screen
 ; goes black for a moment: NMI and HDMA are off meanwhile (HDMA would change
@@ -1070,6 +1098,18 @@ reapply_skin:
   sta @l $004200                ; VBlank NMI, H/V timer IRQ, auto joypad read
   lda wram(cur_bright)
   sta @l $002100
+  jsr skin_fade_in
+  plp
+  rts
+
+; start fading the screen in again after a skin change; the NMI goes on
+; with it while the menu runs
+skin_fade_in:
+  php
+  sep #$20
+  .as
+  lda wram(menu_brightness)
+  sta wram(tgt_bright)
   plp
   rts
 

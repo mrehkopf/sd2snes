@@ -23,7 +23,7 @@ wram    .sfunction _a, _a | $7e0000
 
 ; code that runs from WRAM is copied to its run address by store_wram_routines
 WRAMCODE_START  = $7ef000       ; run address of wramcode
-WRAMCODE_MAX    = $100
+WRAMCODE_MAX    = $120
 ; WRAM staging area for bramcode, right after wramcode
 ; some code is copied further from WRAM to BRAM (after potential FPGA reconfig)
 BRAMSTAGE_START = WRAMCODE_START + WRAMCODE_MAX

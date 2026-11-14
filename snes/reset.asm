@@ -69,7 +69,8 @@ math_cont:
 
 ; screensaver: idle_count counts the frames without input up to IDLE_THRES,
 ; where the screen dims and the count stays until a button is pressed. Only
-; then does a button bring the brightness back; other fades are left alone.
+; then does a button bring the brightness back; other fades (around a skin
+; change, for instance) are left alone.
   lda @l CFG_ENABLE_SCREENSAVER
   beq screensaver_out
   rep #$20
