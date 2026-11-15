@@ -2708,8 +2708,10 @@ loop:
   ldx Frame.pos
   sta Frame.digits,x
   bra cursor_right
-+ lda pad_x
++ lda pad_b
   beq +
+  jsr cheat_hexpad_empty        ; nothing entered: cancel
+  .jcs cancel
   ldx Frame.pos                 ; delete the digit at or before the cursor
   lda Frame.digits,x
   bpl clear
@@ -2750,8 +2752,9 @@ toggle:
   eor #CHEAT_CODEFMT_GG
   sta Frame.fmt
   brl redraw
-+ lda pad_b
++ lda pad_x
   beq +
+cancel:
   jsr pop_window                ; cancelled
   .leave
   clc
@@ -2804,6 +2807,24 @@ store:
   rts
 
 ; helpers in the frame of cheat_hexpad
+
+; c=1 if no digit of the code pad is entered
+cheat_hexpad_empty:
+  php
+  sep #$30
+  .as
+  .xs
+  ldx #7
+- lda Frame.digits,x
+  bpl +
+  dex
+  bpl -
+  plp
+  sec
+  rts
++ plp
+  clc
+  rts
 
 ; c=1 if all digits of the code pad are entered
 cheat_hexpad_complete:
@@ -3142,8 +3163,10 @@ key_moved:
   lda #' '
   jsr insert
   brl redraw
-+ lda pad_x
++ lda pad_b
   beq +
+  ldx Frame.len                 ; nothing left to delete: cancel
+  .jeq cancel
   jsr delete
   brl redraw
 + lda pad_select
@@ -3170,8 +3193,9 @@ key_moved:
   inx
   stx Frame.cur
   brl redraw
-+ lda pad_b
++ lda pad_x
   beq +
+cancel:
   jsr pop_window
   .leave
   rts
