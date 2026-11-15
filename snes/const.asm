@@ -327,6 +327,11 @@ mdesc_cheat_remove:         .text "Delete the selected cheat", 0
 text_cheat_remove_title:    .text "Remove cheat?", 0
 text_cancel:                .text "Cancel", 0
 mdesc_cancel:               .text "Keep everything as it is", 0
+text_cheat_discard_title:   .text "Discard changes?", 0
+text_cheat_keep_editing:    .text "Keep editing", 0
+mdesc_cheat_keep_editing:   .text "Go back to the cheat", 0
+text_cheat_discard:         .text "Discard changes", 0
+mdesc_cheat_discard:        .text "Leave the cheat as it was before", 0
 text_cheat_code_options:    .text "Code options", 0
 text_cheat_edit_code:       .text "Edit code", 0
 mdesc_cheat_edit_code:      .text "Change the selected code", 0

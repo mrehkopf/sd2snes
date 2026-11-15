@@ -958,10 +958,11 @@ CHEAT_RECT_BANK  = cheat_rect_alert & $ff0000
   .cerror (`cheat_rect_alert) != (`cheat_rects_end - 1), "cheat_set_window expects all rectangles in one bank"
 
 ; cheat_action values, set by the options menus
-CHEAT_ACT_NONE   = 0
-CHEAT_ACT_EDIT   = 1
-CHEAT_ACT_ADD    = 2
-CHEAT_ACT_REMOVE = 3
+CHEAT_ACT_NONE    = 0
+CHEAT_ACT_EDIT    = 1
+CHEAT_ACT_ADD     = 2
+CHEAT_ACT_REMOVE  = 3
+CHEAT_ACT_DISCARD = 4
 
   .cerror cheat_kb_keys_end - cheat_kb_keys != KB_COLS * KB_ROWS, "cheat_kb_keys does not match the keyboard size"
   .cerror CHEAT_LIST_TEXTW >= CHEAT_LINE_SIZE || CEDIT_TEXTW >= CHEAT_LINE_SIZE || HEX_W - 4 >= CHEAT_LINE_SIZE || KB_FIELDW >= CHEAT_LINE_SIZE || KB_KEYS_W >= CHEAT_LINE_SIZE, "a window line doesn't fit CheatWindow.line"
@@ -2108,6 +2109,9 @@ cheat_act_add:
   bra cheat_act_set
 cheat_act_remove:
   lda #CHEAT_ACT_REMOVE
+  bra cheat_act_set
+cheat_act_discard:
+  lda #CHEAT_ACT_DISCARD
 cheat_act_set:
   sta @l wram(cheat_action)
   rtl
@@ -2137,6 +2141,12 @@ Frame .block
   rep #$30
   .al
   .xl
+  ldx #CHEAT_REC_SIZE-2         ; keep the cheat as it was (cheat_editor_changed)
+- lda @l CHEAT_EDIT_BUF,x
+  sta @l CHEAT_ORIG_BUF,x
+  dex
+  dex
+  bpl -
   stz Frame.sel
   stz Frame.top
   sep #$20
@@ -2204,13 +2214,19 @@ loop:
   bra redraw
 + lda pad_b
   beq +
+  jsr cheat_editor_changed      ; changed: ask first
+  bcc discard
+  jsr confirm_discard
+  bcs discard
+  brl redraw
+discard:
   jsr pop_window                ; discard the changes
   .leave
   clc
   rts
   .as
 + lda pad_start
-  beq loop
+  .jeq loop
   jsr pop_window                ; done
   .leave
   sec
@@ -2306,6 +2322,60 @@ remove:
   jmp cheat_code_remove
 
 ; helpers in the frame of cheat_editor
+
+; c=1 if the cheat differs from what it was when the editor opened
+cheat_editor_changed:
+  php
+  rep #$30
+  .al
+  .xl
+  ldx #CHEAT_REC_SIZE-2
+- lda @l CHEAT_EDIT_BUF,x
+  cmp @l CHEAT_ORIG_BUF,x
+  bne +
+  dex
+  dex
+  bpl -
+  plp
+  clc
+  rts
++ plp
+  sec
+  rts
+
+; ask whether to discard the changes ("Keep editing" first, so a hasty A
+; or B keeps them)
+; returns c=1 to discard
+confirm_discard:
+  php
+  sep #$20
+  .as
+  rep #$10
+  .xl
+  stz cheat_action
+  ldx #<>cheat_rect_edit
+  jsr cheat_greyout
+  lda #22
+  sta window_x
+  lda #14
+  sta window_y
+  phb
+  lda #`menu_enttab_cheat_discard
+  pha
+  plb
+  ldx #<>menu_enttab_cheat_discard
+  jsr show_menu
+  plb
+  jsr pop_window
+  lda cheat_action
+  cmp #CHEAT_ACT_DISCARD
+  beq +
+  plp
+  clc
+  rts
++ plp
+  sec
+  rts
 
 ; open the code pad for code A (16-bit; the number of codes for a new one)
 open_hexpad:

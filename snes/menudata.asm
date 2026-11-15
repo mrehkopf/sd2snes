@@ -193,6 +193,14 @@ menu_enttab_cheat_remove:
   .menu_func_close text_cancel, cheat_act_none, mdesc_cancel
   .menu_end
 
+menu_enttab_cheat_discard:
+; HEADER
+  .menu_header 1, text_cheat_discard_title
+; ENTRIES
+  .menu_func_close text_cheat_keep_editing, cheat_act_none, mdesc_cheat_keep_editing
+  .menu_func_close text_cheat_discard, cheat_act_discard, mdesc_cheat_discard
+  .menu_end
+
 menu_enttab_cheat_code:
 ; HEADER
   .menu_header 1, text_cheat_code_options
