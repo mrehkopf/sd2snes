@@ -189,8 +189,8 @@ menu_enttab_cheat_remove:
 ; HEADER
   .menu_header 1, text_cheat_remove_title
 ; ENTRIES
-  .menu_func_close text_cheat_remove, cheat_act_remove, mdesc_cheat_remove
   .menu_func_close text_cancel, cheat_act_none, mdesc_cancel
+  .menu_func_close text_cheat_remove, cheat_act_remove, mdesc_cheat_remove
   .menu_end
 
 menu_enttab_cheat_discard:
