@@ -153,6 +153,11 @@ bitplanes 0+1, then rows of bitplanes 2+3), the left half, then the right half.
   placeholder there, 16 pixels wide.
 - The macron ($AF, ¯) is the text cursor: the cheat editor shows it in the row below the
   character being typed, so a macron at the top of the cell reads as an underline.
+- Some CP1252 characters hardly ever occur in file names, so the menu prints them as ASCII ones
+  (`fold_table` in `ui.asm`): ‚ ‘ ’ ´ as `'`, „ “ ” ¨ as `"`, – — ¬ as `-`, ‹ « as `<`, › » as
+  `>`, ˆ ˜ ¦ ¸ as `^ ~ | ,`, the no-break space ($A0) as a space, and ¤ § ¶ as `?`. Their
+  characters never show in text and are reserved for further menu glyphs, as are 17-19 (the
+  firmware still sees the names as they are).
 - Characters 16 and 20-31 draw the windows: 20-23 the corners (top left, top right, bottom left,
   bottom right), 24 the top and 25 the bottom border, 26 the left and 27 the right border, 28 and
   29 the tees left and right of a window title, 30 and 31 the tees that join a separator line to

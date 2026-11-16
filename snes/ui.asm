@@ -3,12 +3,27 @@
 ; even columns go to BG1, odd columns to BG2.
 ; characters 0 and 1 are considered "end of string".
 ; BUTTON_CODE and a code show a button over two columns (see print.inc).
+; the CP1252 characters in fold_table print as ASCII ones.
 ; re-entrant: everything lives in the stack frame, any D and DB
 ; params (push order): p_src (long: bank, then address), p_x, p_y, p_pal,
 ; p_count (only these characters at most)
 ; returns:
 ; A: number of characters printed
 ; X: the character after them, bit 0 cleared (0 = end of string reached)
+
+; print_text: the character to print for the one in A (16-bit), after
+; fold_table; keeps X
+print_fold .macro
+  cmp #$0080
+  bcc +
+  phx
+  tax
+  lda @l fold_table-$80,x
+  and #$00ff
+  plx
++
+.endm
+
 print_text .block
   .virtual #0,d
 Frame .block
@@ -63,6 +78,7 @@ bg1:
   rol
   cmp #BUTTON_CODE
   beq bg1_button
+  .print_fold
   asl
   ora Frame.attr
   sta @l BG1_TILE_BUF,x
@@ -77,6 +93,7 @@ bg2:
   rol
   cmp #BUTTON_CODE
   beq bg2_button
+  .print_fold
   asl
   asl                           ; BG2 tile: 4 * char (see FONT_BASE)
   ora Frame.attr
@@ -197,6 +214,29 @@ button_table:
   .button_entry 'l', 14, 3, 14, 3, "Lt"
   .button_entry 'r', 15, 3, 15, 3, "Rt"
   .button_entry 0, '?', 0, '?', 0, "??" ; end: unknown buttons
+
+; CP1252 characters that print_text shows as ASCII ones: they hardly ever
+; occur in file names, and the font cells are free for other glyphs
+; (skin-format.md). Display only: the firmware opens files by the names in
+; the listing as they are.
+FOLDS := [($82, "'"), ($91, "'"), ($92, "'"), ($b4, "'")]    ; ‚ ‘ ’ ´
+FOLDS ..= [($84, '"'), ($93, '"'), ($94, '"'), ($a8, '"')]   ; „ “ ” ¨
+FOLDS ..= [($96, "-"), ($97, "-"), ($ac, "-")]               ; – — ¬
+FOLDS ..= [($8b, "<"), ($ab, "<"), ($9b, ">"), ($bb, ">")]   ; ‹ « › »
+FOLDS ..= [($88, "^"), ($98, "~"), ($a6, "|"), ($b8, ",")]   ; ˆ ˜ ¦ ¸
+FOLDS ..= [($a0, " ")]                                       ; no-break space
+FOLDS ..= [($a4, "?"), ($a7, "?"), ($b6, "?")]               ; ¤ § ¶
+fold_table:                     ; characters $80-$FF
+  .for _c := $80, _c < $100, _c += 1
+_f := _c
+    .for _p in FOLDS
+      .if _p[0] == _c           ; (no dictionary: $82 is of type bits, _c an int)
+_f := _p[1]
+      .endif
+    .endfor
+    .byte _f
+  .endfor
+  .cerror * - fold_table != $80, "fold_table: one byte for each of the characters $80-$FF"
 
 ; draw the current window (window_x/y/w/h) with its title (window_taddr/
 ; window_tbank, none if the string is empty)
