@@ -1,3 +1,7 @@
+; buttons with auto-repeat (pad1repmask; $4218 bits: BYsSudlrAXLR0000)
+PAD_REPEAT_DPAD = $0f00         ; the D-pad
+PAD_REPEAT_EDIT = $8f30         ; the D-pad, B, L and R (text entry)
+
 pad_init:
   php
   rep #$30
@@ -5,6 +9,8 @@ pad_init:
   .al
   stz pad1mem
   stz pad1trig
+  lda #PAD_REPEAT_DPAD
+  sta pad1repmask
   plp
   rts
 
@@ -72,7 +78,8 @@ read_pad1:        ; byetUDLRaxlriiii
     lda $421a
 +   ora pad1mem   ; combine buttons of both controllers
     sta pad1mem
-    and #$0f00    ; UDLR = directional buttons support auto-repeat
+    ; count while a button with auto-repeat (pad1repmask) is held
+    and pad1repmask
     bne read_pad1_count
     stz pad1delay
 read_pad1_cont1:
@@ -80,11 +87,15 @@ read_pad1_cont1:
     eor pad1mem
     and pad1mem
     sta pad1trig
-    lda #$0010
+    stz pad_repeat
+    lda #$0011
     cmp pad1delay
     bne read_pad1_cont2
-    stz pad1mem
-    lda #$000d
+    ; auto-repeat: the buttons held count as pressed again
+    inc pad_repeat
+    lda pad1mem
+    sta pad1trig
+    lda #$000e
     sta pad1delay
 read_pad1_cont2:
     lda pad1trig

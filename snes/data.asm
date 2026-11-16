@@ -46,6 +46,7 @@ fd_fnoff:       .word 0     ; offset of filename in file descriptor
 pad1mem:        .word 0
 pad1trig:       .word 0
 pad1delay:      .word 0
+pad1repmask:    .word 0     ; buttons with auto-repeat (PAD_REPEAT_*)
 window_x:       .byte 0
 window_y:       .byte 0
 window_w:       .byte 0
@@ -194,6 +195,7 @@ pad_a:          .byte 0
 pad_x:          .byte 0
 pad_l:          .byte 0
 pad_r:          .byte 0
+pad_repeat:     .word 0     ; 1: the presses come from the auto-repeat
 
 ;------------------------
 window_stack_head: .word 0

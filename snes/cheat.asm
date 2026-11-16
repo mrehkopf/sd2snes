@@ -2650,6 +2650,7 @@ Frame .block
   col           .byte ?
   fmt           .byte ?         ; format of the code
   tmp           .byte ?
+  repmask       .word ?         ; pad1repmask of the caller
   _             .dstruct SaveJSR
   p_idx         .word ?         ; pushed last
   p_fmt         .long ?         ; pushed first
@@ -2660,6 +2661,10 @@ Frame .block
   rep #$30
   .al
   .xl
+  lda pad1repmask               ; B, L and R repeat when held
+  sta Frame.repmask
+  lda #PAD_REPEAT_EDIT
+  sta pad1repmask
   stz Frame.pos
   sep #$20
   .as
@@ -2780,8 +2785,12 @@ loop:
   bra cursor_right
 + lda pad_b
   beq +
-  jsr cheat_hexpad_empty        ; nothing entered: cancel
-  .jcs cancel
+  jsr cheat_hexpad_empty
+  bcc delete_digit
+  lda pad_repeat                ; nothing entered: cancel, unless B is held
+  .jeq cancel                   ; from deleting
+  bra loop
+delete_digit:
   ldx Frame.pos                 ; delete the digit at or before the cursor
   lda Frame.digits,x
   bpl clear
@@ -2825,6 +2834,8 @@ toggle:
 + lda pad_x
   beq +
 cancel:
+  ldx Frame.repmask
+  stx pad1repmask
   jsr pop_window                ; cancelled
   .leave
   clc
@@ -2871,7 +2882,9 @@ store:
   bcc +
   inc a                         ; a new code
   sta @l CHEAT_EDIT_BUF+CHEAT_REC_NUMCODES
-+ jsr pop_window
++ ldx Frame.repmask
+  stx pad1repmask
+  jsr pop_window
   .leave
   sec
   rts
@@ -3092,15 +3105,21 @@ Frame .block
   row           .byte ?         ; selected key
   col           .byte ?
   tmp           .byte ?
+  repmask       .word ?         ; pad1repmask of the caller
   _             .dstruct SaveJSR
 .endblock
   .endvirtual
   .cheat_window_check
   .enter
+  rep #$30
+  .al
+  .xl
+  lda pad1repmask               ; B, L and R repeat when held
+  sta Frame.repmask
+  lda #PAD_REPEAT_EDIT
+  sta pad1repmask
   sep #$20
   .as
-  rep #$10
-  .xl
   ldx #$0000                    ; work on a copy of the name
 - lda @l CHEAT_EDIT_BUF+CHEAT_REC_NAME,x
   sta @l CHEAT_NAME_BUF,x
@@ -3235,8 +3254,12 @@ key_moved:
   brl redraw
 + lda pad_b
   beq +
-  ldx Frame.len                 ; nothing left to delete: cancel
-  .jeq cancel
+  ldx Frame.len
+  bne delete_char
+  lda pad_repeat                ; nothing left to delete: cancel, unless B
+  .jeq close                    ; is held from deleting
+  brl loop
+delete_char:
   jsr delete
   brl redraw
 + lda pad_select
@@ -3263,23 +3286,23 @@ key_moved:
   inx
   stx Frame.cur
   brl redraw
-+ lda pad_x
++ lda pad_x                     ; cancel
   beq +
-cancel:
+close:
+  ldx Frame.repmask
+  stx pad1repmask
   jsr pop_window
   .leave
   rts
+  .as
 + lda pad_start
   beq loop2
   ldx #$0000                    ; take the new name
 - lda @l CHEAT_NAME_BUF,x
   sta @l CHEAT_EDIT_BUF+CHEAT_REC_NAME,x
-  beq +
+  beq close
   inx
   bra -
-+ jsr pop_window
-  .leave
-  rts
 loop2:
   jmp loop
 
