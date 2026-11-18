@@ -405,6 +405,19 @@ parameter ROM_CYCLE_LEN = 4'd7;
 
 reg [10:0] STATE;
 initial STATE = ST_IDLE;
+`ifdef MK3
+// The ADDR states a clock late, cleared with STATE when the SNES comes alive. The
+// owner selects of the PSRAM pins (MCU_*_HIT, CTX_WR_HIT, DMA_*_HIT) take an
+// access's ADDR bit ORed with its bit here: that covers the ADDR and END states, as
+// the OR of the two state bits did, but stays at 1 on the step from ADDR to END.
+// There one state bit falls as the other rises, so the OR could drop for a moment,
+// and the address, /CE and data muxes took another owner just as /WE rose.
+reg [10:0] ST_ADDRr = 11'b0;
+always @(posedge CLK2)
+  ST_ADDRr <= (SNES_DEADr & SNES_CPU_CLKr[1]) ? 11'b0
+            : STATE & (ST_MCU_RD_ADDR | ST_MCU_WR_ADDR | ST_CTX_WR_ADDR | ST_DMA_RD_ADDR | ST_DMA_WR_ADDR);
+wire [10:0] ST_HELD = STATE | ST_ADDRr;
+`endif
 
 assign DSPX_SNES_DATA_IN = BUS_DATA;
 assign MSU_SNES_DATA_IN = BUS_DATA;
@@ -850,8 +863,13 @@ initial RQ_DMA_RDYr = 1'b1;
 assign DMA_RDY = RQ_DMA_RDYr;
 
 wire MCU_WE_HIT = |(STATE & ST_MCU_WR_ADDR);
+`ifdef MK3
+wire MCU_WR_HIT = |(ST_HELD & ST_MCU_WR_ADDR); // ADDR or END, see ST_ADDRr
+wire MCU_RD_HIT = |(ST_HELD & ST_MCU_RD_ADDR);
+`else
 wire MCU_WR_HIT = |(STATE & (ST_MCU_WR_ADDR | ST_MCU_WR_END));
 wire MCU_RD_HIT = |(STATE & (ST_MCU_RD_ADDR | ST_MCU_RD_END));
+`endif
 wire MCU_HIT = MCU_WR_HIT | MCU_RD_HIT;
 
 `ifdef MK3
@@ -868,12 +886,21 @@ wire CTX_DMA_WE_EN = 1'b1;
 `endif
 // CTX
 wire CTX_WE_HIT = |(STATE & ST_CTX_WR_ADDR) & CTX_DMA_WE_EN;
+`ifdef MK3
+wire CTX_WR_HIT = |(ST_HELD & ST_CTX_WR_ADDR);
+`else
 wire CTX_WR_HIT = |(STATE & (ST_CTX_WR_ADDR | ST_CTX_WR_END));
+`endif
 wire CTX_HIT = CTX_WR_HIT;
 // DMA
 wire DMA_WE_HIT = |(STATE & ST_DMA_WR_ADDR) & CTX_DMA_WE_EN;
+`ifdef MK3
+wire DMA_WR_HIT = |(ST_HELD & ST_DMA_WR_ADDR);
+wire DMA_RD_HIT = |(ST_HELD & ST_DMA_RD_ADDR);
+`else
 wire DMA_WR_HIT = |(STATE & (ST_DMA_WR_ADDR | ST_DMA_WR_END));
 wire DMA_RD_HIT = |(STATE & (ST_DMA_RD_ADDR | ST_DMA_RD_END));
+`endif
 wire DMA_HIT = DMA_WR_HIT | DMA_RD_HIT;
 
 
