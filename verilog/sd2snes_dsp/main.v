@@ -855,9 +855,14 @@ wire MCU_RD_HIT = |(STATE & (ST_MCU_RD_ADDR | ST_MCU_RD_END));
 wire MCU_HIT = MCU_WR_HIT | MCU_RD_HIT;
 
 `ifdef MK3
-// assert WE a clock later so it doesn't get asserted *before* the CE recovery
-// pulse
-wire CTX_DMA_WE_EN = (ST_MEM_DELAYr != ROM_CYCLE_LEN);
+// WE goes low a clock after the state machine enters a CTX or DMA write state, so
+// it doesn't get asserted *before* the CE recovery pulse. CTX_DMA_WEr (at ROM_WE)
+// takes CTX_WE_HIT/DMA_WE_HIT a clock late, so here they mean that the write state
+// goes on into the next clock: not its last clock, not ended by the SNES coming
+// alive (as in the state machine). A compare of ST_MEM_DELAYr in the WE logic
+// raced the state bits on the clock that enters the state, and WE went low for a
+// few ns while the address and CE were still switching.
+wire CTX_DMA_WE_EN = (ST_MEM_DELAYr != 0) & ~(SNES_DEADr & SNES_CPU_CLKr[1]);
 `else
 wire CTX_DMA_WE_EN = 1'b1;
 `endif
@@ -1199,12 +1204,16 @@ assign ROM_DATA[15:8] = ROM_ADDR0 ? 8'bZ
 // SD DMA's strobe comes from a register of its own, low on the same clocks as
 // MCU_WRITE under SD_DMA_TO_ROM, and SD_DMA_TO_ROM only holds the other owners at 1,
 // over one path. keep holds that structure through synthesis.
+// CTX and DMA writes drive WE from CTX_DMA_WEr, which is high from the clock after
+// their write state starts to the clock it ends (see CTX_DMA_WE_EN), so neither
+// their state bits nor ST_MEM_DELAYr reach WE.
 reg SD_DMA_ROM_WEr = 1'b1;
 always @(posedge CLK2) SD_DMA_ROM_WEr <= SD_DMA_SRAM_WE_NEXT | (SD_DMA_TGT != 2'b00);
+reg CTX_DMA_WEr = 1'b0;
+always @(posedge CLK2) CTX_DMA_WEr <= CTX_WE_HIT | DMA_WE_HIT;
 wire ROM_WE_SD_DMA_MASK /* synthesis keep */ = SD_DMA_TO_ROM;
 wire ROM_WE_OTHERS /* synthesis keep */ =
-                  CTX_WE_HIT ? 1'b0
-                : DMA_WE_HIT ? 1'b0
+                  CTX_DMA_WEr ? 1'b0
                 : (ROM_HIT & ~loop_enable & IS_WRITABLE & SNES_CPU_CLK) ? SNES_WRITE
                 : MCU_WE_HIT ? 1'b0
                 : 1'b1;
