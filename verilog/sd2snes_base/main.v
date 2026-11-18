@@ -919,11 +919,34 @@ end
 wire spec_ready = addr_settled & SPEC_HIT & spec_window & ~SNES_DEADr & ~SD_DMA_TO_ROM
                   & (~clk_q | ~spec_writable_r | spec_rd_seen)
                   & ~spec_wr_hold_r;
-wire SPEC_NEW = spec_ready & (~spec_tag_hit | (~SPEC_VALIDr & ~clk_q & (clk_cnt >= 4'd9)));
+// A newer address takes a read over. The SNES holds its address through a real cycle, so
+// another address that settles while a read runs is the next cycle's or a step of a sweep:
+// after a DMA the S-CPU hands the A-bus back through $00:<BBAD>FF and an address with some
+// bits already switched, and a read of such a step held the operand's read back past the
+// CPU's sample in a FastROM cycle. The new address now goes to the chips at once with /CE
+// held low, and the read starts over from it; an address on the other chip takes /CE
+// along. The datasheets ask for one address per /CE low, but the chips follow an address
+// change like an SRAM: up to v1.11.2 the chips took turns by address bit 1, /CE was low
+// all the time on the chip the address picked, and the address and the chip followed the
+// SNES bus, sweeps and all.
+// Not in a write, with /WR low or a write waiting, or at a writable address in the high
+// phase, where a write may follow. A read that has moved 7 times ends 7 clocks after its
+// last move, ST_SNES_END included (tRC 70 ns), so that /CE doesn't stay low for long
+// (tCEM 8 us); it leaves no word in SPEC_DATAr.
+reg spec_tag_wr_r = 1'b0;
+reg [2:0] spec_sw_r = 3'd0;
+reg spec_lost_r = 1'b0;
+reg spec_cut_rq_r = 1'b0;
+wire spec_take = spec_ready & ~spec_tag_hit & SNES_WRITE_early & ~SNES_WR_RQr & (~spec_tag_wr_r | ~clk_q);
+wire spec_sw_ok = ~&spec_sw_r;
+wire spec_sw = ~SPEC_WRr & spec_take & spec_sw_ok;
+wire SPEC_NEW = spec_ready & (~spec_tag_hit | (~SPEC_VALIDr & (spec_lost_r | (~clk_q & (clk_cnt >= 4'd9)))));
+wire spec_cut; // below, with the state machine's delay
 always @(posedge CLK2) begin
   spec_writable_r <= IS_WRITABLE | spec_wr_range;
   spec_tag_r <= spec_tag_hit;
   SNES_WR_RQr <= SPEC_HIT & IS_WRITABLE & SNES_CPU_CLK & spec_wr_seen & ~SNES_DEADr & ~SD_DMA_TO_ROM & PSRAM_CR_DONE;
+  spec_cut_rq_r <= spec_take & ~spec_sw_ok;
 end
 
 // other owners: early in the high phase, at a writable address only in a read cycle
@@ -1277,12 +1300,15 @@ always @(posedge CLK2) begin
       else begin
         SPEC_DATAr <= ROM_DATA;
         if(SNES_WR_RQr & spec_tag_r) SPEC_WRr <= 1'b1;
+        // a newer address: SPEC_ADDRr takes it below, the read starts over
+        else if(spec_sw) ST_MEM_DELAYr <= ROM_CYCLE_LEN + 1'b1;
         else begin
           ST_MEM_DELAYr <= ST_MEM_DELAYr - 1;
           // /WR at another PSRAM address, which a write-only Ex/Fx map makes of the address
           // being read: the read is of no use, so it only runs on as far as the chip needs
           // (/CE low for 7 clocks, it rises 2 after this state), and the write gets its time.
-          if((ST_MEM_DELAYr == 0) | (SNES_WR_RQr & (ST_MEM_DELAYr <= 4'd4))) STATE <= ST_SNES_END;
+          // spec_cut: a newer address after 7 moves, the same 7 clocks.
+          if((ST_MEM_DELAYr == 0) | (SNES_WR_RQr & (ST_MEM_DELAYr <= 4'd4)) | spec_cut) STATE <= ST_SNES_END;
         end
       end
     end
@@ -1345,11 +1371,23 @@ wire [23:0] spec_wr_addr = CTX_WR_HIT ? CTX_ROM_ADDRr
                            : DMA_WR_HIT ? DMA_ROM_ADDRr
                            : MCU_WR_HIT ? ROM_ADDRr
                            : MAPPED_SNES_ADDR;
+assign spec_cut = spec_cut_rq_r & SNES_WRITE_early & ~SNES_WR_RQr & (~spec_tag_wr_r | ~clk_q)
+                  & (|ST_MEM_DELAYr) & (ST_MEM_DELAYr <= 4'd3);
 always @(posedge CLK2) begin
   // the tag only changes when it differs, so its load doesn't need the compare
-  if((STATE == ST_IDLE) & (SNES_WR_RQr | (spec_idle_r & spec_ready))) SPEC_ADDRr <= MAPPED_SNES_ADDR;
-  if((STATE == ST_IDLE) & (SNES_WR_RQr | (spec_idle_r & SPEC_NEW))) SPEC_VALIDr <= 1'b0;
-  else if((STATE == ST_SNES_END) & ~SNES_WR_RQr) SPEC_VALIDr <= 1'b1;
+  if(((STATE == ST_IDLE) & (SNES_WR_RQr | (spec_idle_r & spec_ready)))
+     | ((STATE == ST_SNES_ADDR) & spec_sw)) begin
+    SPEC_ADDRr <= MAPPED_SNES_ADDR;
+    spec_tag_wr_r <= IS_WRITABLE | spec_wr_range;
+  end
+  if(STATE == ST_IDLE) spec_sw_r <= 3'd0;
+  else if((STATE == ST_SNES_ADDR) & spec_sw) spec_sw_r <= spec_sw_r + 1'b1;
+  if((STATE == ST_IDLE) & (SNES_WR_RQr | (spec_idle_r & SPEC_NEW))) begin
+    SPEC_VALIDr <= 1'b0;
+    spec_lost_r <= 1'b0;
+  end
+  else if((STATE == ST_SNES_END) & ~SNES_WR_RQr & ~spec_lost_r) SPEC_VALIDr <= 1'b1;
+  if((STATE == ST_SNES_ADDR) & ~SPEC_WRr & ~spec_sw & spec_cut) spec_lost_r <= 1'b1;
   // a write to the latched word makes the next read go to the PSRAM again
   if(SD_DMA_TO_ROM | (spec_wr & (spec_wr_addr[23:1] == SPEC_ADDRr[23:1]))) SPEC_VALIDr <= 1'b0;
 end
