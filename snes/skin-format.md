@@ -149,15 +149,19 @@ bitplanes 0+1, then rows of bitplanes 2+3), the left half, then the right half.
   names: together they are its ellipsis ("…" in the menu sources), so it can look different from
   the 8 pixel CP1252 ellipsis (133). The bullet in menu entries is 149 (•).
 - $8F and $9D, the other characters undefined in CP1252, are reserved for further menu glyphs.
-  $90 never shows in text: it introduces a button in the menu's strings. The default font has a
-  placeholder there, 16 pixels wide.
+  $90 never shows in text: it introduces a button in the menu's strings. Its cell holds a piece
+  of the progress bar (below).
 - The macron ($AF, ¯) is the text cursor: the cheat editor shows it in the row below the
   character being typed, so a macron at the top of the cell reads as an underline.
 - Some CP1252 characters hardly ever occur in file names, so the menu prints them as ASCII ones
   (`fold_table` in `ui.asm`): ‚ ‘ ’ ´ as `'`, „ “ ” ¨ as `"`, – — ¬ as `-`, ‹ « as `<`, › » as
   `>`, ˆ ˜ ¦ ¸ as `^ ~ | ,`, the no-break space ($A0) as a space, and ¤ § ¶ as `?`. Their
   characters never show in text and are reserved for further menu glyphs, as are 17-19 (the
-  firmware still sees the names as they are).
+  firmware still sees the names as they are). The default font has placeholders in the ones not
+  in use yet, 16 pixels wide.
+- The progress bar is made of characters that never show in text, which the menu writes to the
+  screen itself: $82 is its left end, $84 its right end, and $90-$94 are the 8 pixel pieces
+  between them, with 0, 2, 4, 6 and 8 pixels filled. No menu page shows it yet.
 - Characters 16 and 20-31 draw the windows: 20-23 the corners (top left, top right, bottom left,
   bottom right), 24 the top and 25 the bottom border, 26 the left and 27 the right border, 28 and
   29 the tees left and right of a window title, 30 and 31 the tees that join a separator line to

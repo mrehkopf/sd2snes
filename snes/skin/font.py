@@ -7,7 +7,8 @@
 aseprite -b <file> --save-as font.png): 128x256 pixels, indexed colors, 8
 characters of 16x8 pixels per row (CP1252), color 0 transparent. The text
 characters (16-255) are 8 pixels wide (the left half of the cell) and use
-colors 1-3 (fill, outline, shade); characters 0-15 are the buttons. Writes,
+colors 1-3 (fill, outline, shade); $90 and the characters the menu prints as
+ASCII ones (WIDE) keep the whole cell. Characters 0-15 are the buttons. Writes,
 next to this script:
 - font.chr: the characters 16-255 (FONT payload without the header)
 - buttons.chr: the characters 0-15 (FONT payload without the header)
@@ -26,9 +27,14 @@ PALETTES = {
 }
 FIRST_SLOT = {2: 4, 3: 4, 4: 1}
 # print.inc: introduces a button in the menu's strings and never shows as a
-# character in them. The art marks it with a placeholder that fills the whole
-# cell.
+# character in them. Its cell holds the empty piece of the progress bar.
 BUTTON_CODE = 0x90
+# the characters the menu prints as ASCII ones (FOLDS in ui.asm) never show in
+# text either; the art has the other pieces of the progress bar in some of them
+# and placeholders, as wide as the cell, in the rest
+FOLDED = [0x82, 0x84, 0x88, 0x8b, 0x91, 0x92, 0x93, 0x94, 0x96, 0x97, 0x98, 0x9b,
+          0xa0, 0xa4, 0xa6, 0xa7, 0xa8, 0xab, 0xac, 0xb4, 0xb6, 0xb8, 0xbb]
+WIDE = {BUTTON_CODE, *FOLDED}
 NAMES = ['A (SFC)', 'B (SFC)', 'X (SFC)', 'Y (SFC)', 'A (US)', 'B (US)', 'X (US)', 'Y (US)',
          'L', 'R', 'START', 'SELECT', 'up', 'down', 'left', 'right']
 
@@ -51,12 +57,13 @@ def main(png):
         return [[px[cx + x, cy + y] for x in range(16)] for y in range(8)]
 
     # text: 8 pixels wide (the left half; BG2 shows nothing else), color =
-    # 2bpp value, in bitplanes 0+1. The placeholder keeps both halves: only
-    # the menu's character table shows it, on BG1.
+    # 2bpp value, in bitplanes 0+1. The characters that never show in text
+    # (WIDE) keep both halves: the menu draws them itself (the character table
+    # on BG1, the progress bar).
     text = bytearray(240 * 64)
     for c in range(16, 256):
         rows = cell(c)
-        width = 16 if c == BUTTON_CODE else 8
+        width = 16 if c in WIDE else 8
         if any(rows[y][x] for y in range(8) for x in range(width, 16)):
             print('warning: character %d is wider than 8 pixels, cut to the left half' % c,
                   file=sys.stderr)
