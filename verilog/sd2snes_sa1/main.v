@@ -198,7 +198,9 @@ wire SNES_PULSE_end = (SNES_PULSEr[6:1] == 6'b000001);
 wire SNES_PARD_start = (SNES_PARDr[6:1] == 6'b111110);
 // wire SNES_PARD_end = (SNES_PARDr[6:1] == 6'b000001);
 // Sample PAWR data earlier on CPU accesses, later on DMA accesses...
-wire SNES_PAWR_start = (SNES_PAWRr[6:1] == (({SNES_ADDR[22], SNES_ADDR[15:0]} == 17'h02100) ? 6'b111000 : 6'b100000));
+// In a DMA from WRAM, the data can settle as late as about 75 ns after /PAWR falls
+wire SNES_PAWR_start = ({SNES_ADDR[22], SNES_ADDR[15:0]} == 17'h02100) ? (SNES_PAWRr[6:1] == 6'b111000)
+                                                                       : (SNES_PAWRr[7:1] == 7'b1000000);
 wire SNES_PAWR_end = (SNES_PAWRr[6:1] == 6'b000001);
 wire SNES_RD_start = (SNES_READr[6:1] == 6'b111110);
 wire SNES_RD_end = (SNES_READr[6:1] == 6'b000001);
@@ -658,6 +660,8 @@ wire r4016_enable = {SNES_ADDR[22], SNES_ADDR[15:0]} == 17'h04016;
 always @(posedge CLK2) begin
   r2100_forcewrite <= r2100_forcewrite_pre;
 end
+// a DMA write is forced from the sample on, a CPU write a clock later
+wire r2100_drive = r2100_forcewrite | (r2100_forcewrite_pre & ({SNES_ADDR[22], SNES_ADDR[15:0]} != 17'h02100));
 
 always @(posedge CLK2) begin
   if(SNES_WR_end & snoop_4200_enable) begin
@@ -685,9 +689,9 @@ always @(posedge CLK2) nmi_match <= {SNES_ADDR[23:1],1'b0} == 24'h00FFEA;
 always @(posedge CLK2) irq_match <= {SNES_ADDR[23:1],1'b0} == 24'h00FFEE;
 
 assign SNES_DATA = (r213f_enable & ~SNES_PARD) ? (r213f_forceread ? 8'bZ : r213fr)
-                   :(r2100_enable & ~SNES_PAWR & r2100_forcewrite) ? r2100r
+                   :(r2100_enable & ~SNES_PAWR & r2100_drive) ? r2100r
                    :(~SNES_READ
-                                & ~(r2100_enable & ~SNES_PAWR & ~r2100_forcewrite & ~IS_ROM & ~IS_WRITABLE & ~sa1_data_enable))
+                                & ~(r2100_enable & ~SNES_PAWR & ~r2100_drive & ~IS_ROM & ~IS_WRITABLE & ~sa1_data_enable))
                                 ? ( msu_enable ? MSU_SNES_DATA_OUT
                                   : sa1_data_enable ? SA1_SNES_DATA_OUT  // SA1 MMIO read
                                   : (cheat_hit & ~feat_cmd_unlock) ? cheat_data_out
@@ -1282,8 +1286,8 @@ assign SNES_DATABUS_OE = msu_enable & ~(SNES_READ_narrow & SNES_WRITE) ? 1'b0 :
  */
 assign SNES_DATABUS_DIR = (~SNES_READ | (~SNES_PARD & (r213f_enable)))
                            ? (1'b1 ^ (r213f_forceread & r213f_enable & ~SNES_PARD)
-                                   ^ (r2100_enable & ~SNES_PAWR & ~r2100_forcewrite & ~IS_ROM & ~IS_WRITABLE & ~sa1_data_enable))
-                           : ((~SNES_PAWR & r2100_enable) ? r2100_forcewrite
+                                   ^ (r2100_enable & ~SNES_PAWR & ~r2100_drive & ~IS_ROM & ~IS_WRITABLE & ~sa1_data_enable))
+                           : ((~SNES_PAWR & r2100_enable) ? r2100_drive
                              : 1'b0);
 
 assign SNES_IRQ = SA1_IRQ;
