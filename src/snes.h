@@ -155,6 +155,8 @@ typedef struct __attribute__ ((__packed__)) _mcu_status {
   uint8_t pairmode;
   uint8_t num_favorite_games;
   uint8_t autoboot_enabled;    /* 1 if an autoboot ROM is configured */
+  uint8_t browser_start;       /* where the file browser starts (BROWSER_START_*,
+                                  game at SRAM_BROWSER_PATH) */
 } mcu_status_t;
 
 typedef struct __attribute__ ((__packed__)) _snes_status {

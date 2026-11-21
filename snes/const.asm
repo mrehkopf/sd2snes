@@ -97,6 +97,11 @@ mtext_scic_vmode_menu:            .text " •Menu video mode", 0
 mtext_scic_vmode_game:            .text " •Game video mode", 0
 mtext_browser_sort:               .text "Sort directories", 0
 mtext_browser_hide_ext:           .text "Hide file extensions", 0
+mtext_browser_start_boot:         .text "Power-on location", 0
+mtext_browser_start_reset:        .text "Reset location", 0
+text_browser_start_root:          .text "Root folder", 0
+text_browser_start_folder:        .text "Same folder", 0
+text_browser_start_game:          .text "Same game", 0
 mtext_browser_screensaver:        .text "Screensaver", 0
 mtext_browser_screensaver_timeout: .text "Fade screen after", 0
 mtext_browser_ledbright:          .text "LED brightness", 0
@@ -150,6 +155,8 @@ mdesc_scic_vmode_menu:            .text "Set video mode for menu", 0
 mdesc_scic_vmode_game:            .text "Set video mode for games", 0
 mdesc_browser_sort:               .text "Choose whether to sort file lists", 0
 mdesc_browser_hide_ext:           .text "Choose whether to hide file extensions", 0
+mdesc_browser_start_boot:         .text "Where the file browser opens at power-on: the root folder, or the folder or entry of the last game played", 0
+mdesc_browser_start_reset:        .text "Where the file browser opens on reset to the menu: the root folder, or the folder or entry of the last game played", 0
 mdesc_browser_screensaver:        .text "Fade-out the screen after some time", 0
 mdesc_browser_screensaver_timeout: .text "Set time after which to fade the screen", 0
 mdesc_browser_ledbright:          .text "Change brightness of LEDs", 0

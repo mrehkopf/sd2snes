@@ -74,6 +74,7 @@ SPC_DSP_REGS                = $FE0100
 
 FILESEL_CWD                 = $FF0000
 CFG_ADDR                    = $FF0100
+BROWSER_PATH                = $FF0200   ; path of the last game, for ST_BROWSER_START (MCU, read-only)
 SKIN_STATUS                 = $FF0E00   ; result of CMD_LOAD_SKIN/CMD_SET_SKIN
 CHEAT_STATUS                = $FF0F00   ; result of CMD_LOAD_CHT/CMD_SAVE_CHT
 CHEAT_ROMNAME               = $FF0F01   ; file name for the cheat window title
@@ -195,6 +196,8 @@ CFG_ENABLE_AUTOSAVE             = CFG_ADDR+$00B3
 CFG_ENABLE_AUTOSAVE_MSU1        = CFG_ADDR+$00B4
 CFG_BUTTON_STYLE                = CFG_ADDR+$00B5
 CFG_SKIN_OLD_MENU_FONT          = CFG_ADDR+$00B6
+CFG_BROWSER_START_RESET         = CFG_ADDR+$00B7
+CFG_BROWSER_START_BOOT          = CFG_ADDR+$00B8
 
 BCDTime .struct
   s1                             .byte ?
@@ -216,6 +219,12 @@ ST_NUM_RECENT_GAMES         = ST_MCU_ADDR+$0001
 ST_PAIRMODE                 = ST_MCU_ADDR+$0002
 ST_NUM_FAVORITE_GAMES       = ST_MCU_ADDR+$0003
 ST_AUTOBOOT_ENABLED         = ST_MCU_ADDR+$0004
+ST_BROWSER_START            = ST_MCU_ADDR+$0005
+
+; where the file browser starts (ST_BROWSER_START, CFG_BROWSER_START_*)
+BROWSER_START_ROOT          = $00       ; top of the root folder
+BROWSER_START_FOLDER        = $01       ; top of the folder of the game at BROWSER_PATH
+BROWSER_START_GAME          = $02       ; on that game, in its folder
 
 ST_IS_U16                   = ST_SNES_ADDR+$0000
 ST_U16_CFG                  = ST_SNES_ADDR+$0001

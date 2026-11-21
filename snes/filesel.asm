@@ -39,8 +39,263 @@ filesel_init:
   sta @l FILESEL_CWD
   lda #$00 ; '\0'
   sta @l FILESEL_CWD+1
+  lda @l ST_BROWSER_START
+  bne filesel_start
   jsr filesel_request_filelist
   rts
+
+; start the file browser in the folder of the last game (BROWSER_PATH, from
+; the MCU like ST_BROWSER_START), on the game for BROWSER_START_GAME; in the
+; root folder if that folder is gone (end of filesel_init, A 8-bit, X 16-bit)
+filesel_start .block
+  .as
+  .xl
+  lda @l BROWSER_PATH           ; no path from the MCU: the root folder
+  cmp #'/'
+  beq +
+  jmp filesel_request_filelist
++ ldx #$0000                    ; FILESEL_CWD: the game's path
+  ldy #$0000
+copy:
+  lda @l BROWSER_PATH,x
+  cpx #255                      ; at most 255 characters (firmware without
+  bcc +                         ; the hand-over leaves anything at
+  lda #$00                      ; BROWSER_PATH)
++ sta @l FILESEL_CWD,x
+  cmp #$00
+  beq copied
+  cmp #'/'
+  bne +
+  txy                           ; Y: the last '/'
++ inx
+  bra copy
+copied:
+  tyx                           ; cut off the game's name ("/" stays for
+  bne +                         ; the root folder)
+  inx
++ lda #$00
+  sta @l FILESEL_CWD,x
+  phy
+  jsr filesel_request_filelist
+  ply
+  lda @l FILESEL_CWD+1          ; a folder that is gone lists nothing, not
+  beq listed                    ; even "../": the root folder instead
+  lda @l ROOT_DIR+2
+  bne listed
+  sta @l FILESEL_CWD+1
+  jmp filesel_request_filelist
+listed:
+  lda @l ST_BROWSER_START
+  cmp #BROWSER_START_GAME
+  bne done
+  lda #`BROWSER_PATH            ; the game's name
+  .param pha
+  rep #$20
+  .al
+  tya
+  clc
+  adc #<>BROWSER_PATH+1
+  .param pha
+  sep #$20
+  .as
+  .call filesel_find_entry
+  .unparam filesel_find_entry
+done:
+  rts
+.endblock
+
+; select the entry named p_name in the listed directory, if there is one, and
+; scroll the list to show it in the middle. The names compare without case
+; and with $01 in the list for the dot of a hidden file extension; folders
+; end with "/" in the list, not in p_name.
+filesel_find_entry .block
+  .virtual #0,d
+Frame .block
+  dir           .long ?         ; the directory list
+  name          .long ?         ; the name of the current entry
+  off           .word ?         ; offset of the current entry in the list
+  idx           .word ?         ; its number
+  top           .word ?         ; the first entry on the screen
+  _             .dstruct SaveJSR
+  p_name        .long ?         ; pushed first
+.endblock
+  .endvirtual
+  .enter
+  lda wram(dirstart_addr)
+  sta Frame.dir
+  stz Frame.off
+  stz Frame.idx
+  sep #$20
+  .as
+  rep #$10
+  .xl
+  lda wram(dirstart_bank)
+  sta Frame.dir+2
+entry:
+  ldy Frame.off
+  iny
+  iny
+  lda [Frame.dir],y             ; bank of the entry (- $C0), 0: end of the list
+  .jeq out
+  clc
+  adc #$c0
+  sta Frame.name+2
+  dey
+  dey
+  rep #$20
+  .al
+  lda [Frame.dir],y             ; name: after the size (6 characters)
+  clc
+  adc #$0006
+  sta Frame.name
+  sep #$20
+  .as
+  bcc +
+  inc Frame.name+2
++ ldy #$0000
+compare:
+  lda [Frame.name],y
+  cmp #$01                      ; hidden extension: '.'
+  bne +
+  lda #'.'
++ eor [Frame.p_name],y
+  beq same
+  cmp #$20                      ; a letter in the other case?
+  bne differ
+  lda [Frame.p_name],y
+  ora #$20
+  cmp #'a'
+  bcc differ
+  cmp #'z'+1
+  bcs differ
+  bra next_char
+same:
+  lda [Frame.p_name],y
+  beq found
+next_char:
+  iny
+  bra compare
+differ:
+  lda [Frame.p_name],y          ; p_name ends at the '/' of a folder?
+  bne next_entry
+  lda [Frame.name],y
+  cmp #'/'
+  bne next_entry
+  iny
+  lda [Frame.name],y
+  beq found
+next_entry:
+  rep #$20
+  .al
+  lda Frame.off
+  clc
+  adc #$0004
+  sta Frame.off
+  inc Frame.idx
+  sep #$20
+  .as
+  bra entry
+found:
+; first entry on the screen: idx - listdisp / 2, at least 0 and at most the
+; number of entries - listdisp (the screen stays full)
+  rep #$20
+  .al
+  lda wram(listdisp)
+  lsr
+  sta Frame.top
+  lda Frame.idx
+  sec
+  sbc Frame.top
+  bcs +
+  lda #$0000
++ sta Frame.top
+  lda wram(dirend_addr)
+  lsr
+  lsr
+  sec
+  sbc wram(listdisp)
+  bcs +
+  lda #$0000
++ cmp Frame.top
+  bcs +
+  sta Frame.top
++ lda Frame.top
+  asl
+  asl
+  clc
+  adc wram(dirstart_addr)
+  sta wram(dirptr_addr)
+  lda Frame.idx
+  sec
+  sbc Frame.top
+  sta wram(filesel_sel)
+  sep #$20
+  .as
+  lda #$01
+  sta wram(filesel_dirty)
+out:
+  .leave
+  rts
+.endblock
+
+; go up from a folder that has no position saved for its parent (the
+; browser started in it, filesel_start): list the parent and select the
+; folder we come from (from select_parent, D = 0)
+filesel_parent_find .block
+  .virtual #0,d
+Frame .block
+  slash         .word ?         ; the last '/' of path
+  path          .fill 256       ; FILESEL_CWD before going up
+  _             .dstruct SaveJSR
+.endblock
+  .endvirtual
+  .enter
+  sep #$20
+  .as
+  rep #$10
+  .xl
+  ldx #$0000
+  ldy #$0000
+copy:
+  lda @l FILESEL_CWD,x
+  sta Frame.path,x
+  beq copied
+  cmp #'/'
+  bne +
+  txy                           ; Y: the last '/'
++ inx
+  bra copy
+copied:
+  cpx #$0002                    ; the root folder ("/"): nowhere to go
+  bcc out
+  sty Frame.slash
+  tyx                           ; cut off the folder ("/" stays for the
+  bne +                         ; root folder)
+  inx
++ lda #$00
+  sta @l FILESEL_CWD,x
+  phd                           ; list it from the top (D = 0 there)
+  pea $0000
+  pld
+  jsr filesel_open_cwd
+  pld
+  lda #$00                      ; select the folder's name in Frame.path
+  .param pha
+  rep #$20
+  .al
+  tdc
+  clc
+  adc #Frame.path - Frame + 1
+  adc Frame.slash
+  .param pha
+  sep #$20
+  .as
+  .call filesel_find_entry
+  .unparam filesel_find_entry
+out:
+  .leave
+  rts
+.endblock
 
 fileselloop:
   jsr filesel_frame
@@ -909,6 +1164,13 @@ select_parent:
   lda #$01
   sta wram(skin_exit)
   rts
++ .al
+  lda wram(dirlog_idx)          ; no position saved for the parent (the
+  cmp #dirlog                   ; browser started in this folder,
+  bne +                         ; filesel_start)
+  sep #$20                      ; (returns with A 8-bit like the rest)
+  .as
+  jmp filesel_parent_find
 +
 ; truncate last subdirectory
   sep #$20

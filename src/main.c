@@ -209,6 +209,9 @@ int main(void) {
     uart_putc('(');
     load_rom((uint8_t*)MENU_FILENAME, SRAM_MENU_ADDR, 0);
     load_skin(CFG.skin_old_menu_font);
+    /* where the file browser starts: at power-on or after a game */
+    STM.browser_start = cfg_browser_start_to_menu(firstboot ? CFG.browser_start_boot
+                                                            : CFG.browser_start_reset);
     /* force memory size + mapper */
     set_rom_mask(0x3fffff);
     set_mapper(0x7);

@@ -50,7 +50,9 @@ cfg_t CFG_DEFAULT = {
   .sgb_clock_fix = 1,
   .sgb_bios_version = 2,
   .enable_autosave = 1,
-  .enable_autosave_msu1 = 1
+  .enable_autosave_msu1 = 1,
+  .browser_start_reset = BROWSER_START_ROOT,
+  .browser_start_boot = BROWSER_START_ROOT
 };
 
 cfg_t CFG;
@@ -140,6 +142,10 @@ int cfg_save() {
   f_printf(&file_handle, "%s: %s\n", CFG_SORT_DIRECTORIES, CFG.sort_directories ? "true" : "false");
   f_printf(&file_handle, "%s: %s\n", CFG_HIDE_EXTENSIONS, CFG.hide_extensions ? "true" : "false");
   f_printf(&file_handle, "%s: %d\n", CFG_LED_BRIGHTNESS, CFG.led_brightness);
+  f_printf(&file_handle, "#  %s, %s: Where the file browser starts after a game / at power-on\n", CFG_BROWSER_START_RESET, CFG_BROWSER_START_BOOT);
+  f_printf(&file_handle, "#    (%d: root folder; %d: folder of the last game; %d: on the last game)\n", BROWSER_START_ROOT, BROWSER_START_FOLDER, BROWSER_START_GAME);
+  f_printf(&file_handle, "%s: %d\n", CFG_BROWSER_START_RESET, CFG.browser_start_reset);
+  f_printf(&file_handle, "%s: %d\n", CFG_BROWSER_START_BOOT, CFG.browser_start_boot);
   f_printf(&file_handle, "#  %s: Menu skin, a file in %s or a full path (empty: built-in skin)\n", CFG_SKIN_NAME, SKIN_BASEDIR);
   f_printf(&file_handle, "%s: \"%s\"\n", CFG_SKIN_NAME, CFG.skin_name);
   f_printf(&file_handle, "#  %s: Buttons shown in the menu (0: Japan/Europe, 1: USA)\n", CFG_BUTTON_STYLE);
@@ -233,6 +239,12 @@ int cfg_load() {
     }
     if(yaml_get_itemvalue(CFG_SKIN_OLD_MENU_FONT, &tok)) {
       CFG.skin_old_menu_font = tok.longvalue ? 1 : 0;
+    }
+    if(yaml_get_itemvalue(CFG_BROWSER_START_RESET, &tok)) {
+      CFG.browser_start_reset = (unsigned long)tok.longvalue <= BROWSER_START_GAME ? tok.longvalue : BROWSER_START_ROOT;
+    }
+    if(yaml_get_itemvalue(CFG_BROWSER_START_BOOT, &tok)) {
+      CFG.browser_start_boot = (unsigned long)tok.longvalue <= BROWSER_START_GAME ? tok.longvalue : BROWSER_START_ROOT;
     }
     if(yaml_get_itemvalue(CFG_SKIN_NAME, &tok)) {
       strncpy((char*)CFG.skin_name, tok.stringvalue, sizeof(CFG.skin_name) - 1);
@@ -445,6 +457,35 @@ uint8_t cfg_dump_listed_games_for_snes(const uint8_t *listfilename, uint32_t add
   }
   file_close();
   return (uint8_t) index;
+}
+
+/**
+ * @brief Tells the menu where its file browser starts (snes/filesel.asm,
+ *        filesel_start): the last game is the top entry of the recent games
+ *        list, also for games started from the favorites, by autoboot or
+ *        over USB. Call after STM.num_recent_games is set.
+ *
+ * @param mode BROWSER_START_* from the config (after a game or at power-on).
+ * @return uint8_t The mode for the menu (mcu_status_t browser_start):
+ *                 BROWSER_START_ROOT if there is no last game.
+ */
+uint8_t cfg_browser_start_to_menu(uint8_t mode) {
+  uint8_t path[256];
+  size_t len;
+  if(mode == BROWSER_START_ROOT || mode > BROWSER_START_GAME || !STM.num_recent_games) {
+    return BROWSER_START_ROOT;
+  }
+  path[0] = 0;
+  cfg_get_listed_game(LAST_FILE, path, 0);
+  len = strlen((char*)path);
+  while(len && (path[len-1] == '\n' || path[len-1] == '\r')) {
+    path[--len] = 0;
+  }
+  if(path[0] != '/') {
+    return BROWSER_START_ROOT;
+  }
+  sram_writestrn(path, SRAM_BROWSER_PATH, sizeof(path));
+  return mode;
 }
 
 /* ---- Autoboot ROM functions ---- */

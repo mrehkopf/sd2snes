@@ -51,12 +51,22 @@
 #define CFG_SGB_BIOS_VERSION             ("SGBBiosVersion")
 #define CFG_ENABLE_AUTOSAVE              ("EnableAutoSave")
 #define CFG_ENABLE_AUTOSAVE_MSU1         ("EnableMSU1AutoSave")
+#define CFG_BROWSER_START_RESET          ("BrowserStartReset")
+#define CFG_BROWSER_START_BOOT           ("BrowserStartBoot")
 
 typedef enum {
   VIDMODE_60 = 0,
   VIDMODE_50,
   VIDMODE_AUTO
 } cfg_vidmode_t;
+
+/* where the file browser starts (cfg_t browser_start_*, mcu_status_t
+   browser_start; BROWSER_START_* in snes/memmap.inc) */
+typedef enum {
+  BROWSER_START_ROOT = 0,           /* top of the root folder */
+  BROWSER_START_FOLDER,             /* top of the last game's folder */
+  BROWSER_START_GAME                /* on the last game, in its folder */
+} cfg_browser_start_t;
 
 typedef struct __attribute__ ((__packed__)) _cfg_block {
   uint8_t  vidmode_menu;            /* menu video mode */
@@ -100,6 +110,8 @@ typedef struct __attribute__ ((__packed__)) _cfg_block {
   uint8_t  enable_autosave_msu1;    /* enable opportunistic auto saving when SRAM contents change for MSU1 games */
   uint8_t  button_style;            /* buttons in the menu (0: Japan/Europe, 1: USA) */
   uint8_t  skin_old_menu_font;      /* font of an old menu ROM used as skin (0: built-in, 1: its own) */
+  uint8_t  browser_start_reset;     /* file browser start after a game (BROWSER_START_*) */
+  uint8_t  browser_start_boot;      /* file browser start at power-on (BROWSER_START_*) */
 } cfg_t;
 
 int cfg_save(void);
@@ -110,6 +122,7 @@ int cfg_add_listed_game(const uint8_t *listfilename, uint8_t *fn, bool evict_old
 int cfg_remove_listed_game(const uint8_t *listfilename, uint8_t index_to_remove);
 int cfg_get_listed_game(const uint8_t *listfilename, uint8_t *fn, uint8_t index);
 uint8_t cfg_dump_listed_games_for_snes(const uint8_t *listfilename, uint32_t address);
+uint8_t cfg_browser_start_to_menu(uint8_t mode);
 
 uint8_t cfg_is_autoboot_enabled(void);
 int cfg_get_autoboot_rom(uint8_t *fn);

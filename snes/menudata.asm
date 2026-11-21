@@ -66,6 +66,8 @@ menu_enttab_browser:
 ; ENTRIES
   .menu_value mtext_browser_sort, kv_yesno, OPTTYPE_KVBYTE, CFG_SORT_DIRECTORIES, mdesc_browser_sort
   .menu_value mtext_browser_hide_ext, kv_yesno, OPTTYPE_KVBYTE, CFG_HIDE_EXTENSIONS, mdesc_browser_hide_ext
+  .menu_value mtext_browser_start_boot, kv_browser_start, OPTTYPE_KVBYTE, CFG_BROWSER_START_BOOT, mdesc_browser_start_boot
+  .menu_value mtext_browser_start_reset, kv_browser_start, OPTTYPE_KVBYTE, CFG_BROWSER_START_RESET, mdesc_browser_start_reset
   .menu_value mtext_browser_screensaver, kv_onoff, OPTTYPE_KVBYTE, CFG_ENABLE_SCREENSAVER, mdesc_browser_screensaver
   .menu_value mtext_browser_ledbright, kv_led_bright, OPTTYPE_KVBYTE, CFG_LED_BRIGHTNESS, mdesc_browser_ledbright, mfunc_chg_ledbright
 ;  .menu_value mtext_browser_screensaver_timeout, kv_screensaver_timeout, OPTTYPE_KVBYTE, CFG_SCREENSAVER_TIMEOUT, mdesc_browser_screensaver_timeout
@@ -315,6 +317,12 @@ kv_vmode:
 kv_vmode_noauto:
   .kv $0001, text_50Hz
   .kv $0000, text_60Hz
+  .kv_end
+
+kv_browser_start:
+  .kv BROWSER_START_ROOT, text_browser_start_root
+  .kv BROWSER_START_FOLDER, text_browser_start_folder
+  .kv BROWSER_START_GAME, text_browser_start_game
   .kv_end
 
 kv_cx4_speed:
