@@ -35,6 +35,12 @@ BUTTON_CODE = $90               ; no character in CP1252
         .edef "{LEFT}", [BUTTON_CODE, 'l']
         .edef "{RIGHT}", [BUTTON_CODE, 'r']
 
+; menu glyphs in characters that print_text shows as ASCII ones (FOLDS in
+; ui.asm), so they never come from a string: put_char writes them
+CHAR_ARROW_UPDOWN = $96         ; the value can go up and down
+CHAR_ARROW_UP   = $97           ; only up
+CHAR_ARROW_DOWN = $98           ; only down
+
 ; button_table entry: the code, the BG1 tiles of the button (character 0-15
 ; and palette, see skin/buttons.asm) in the Japan/Europe and in the US style
 ; (CFG_BUTTON_STYLE), and the text for odd columns

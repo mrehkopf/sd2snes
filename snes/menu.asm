@@ -1211,6 +1211,8 @@ Frame .block
   sta Frame.work_value
   jsr menu_check_change_hook
 menu_edit_value_skip_reset_chghook:
+  lda #$0000                    ; no arrows
+  jsr print_arrows
   phx
     sep #$20
     .as
@@ -1246,6 +1248,7 @@ menu_value_dialog_u8:
     sep #$20
     .as
     phb
+      jsr arrows_u8
 -     jsr waitblank
       jsr read_pad
       jsr printtime
@@ -1341,6 +1344,7 @@ menu_value_dialog_u8_print:
       jsr print_number
       sep #$20
       .as
+      jsr arrows_u8
       brl -
 menu_value_dialog_u8_cont:
     plb
@@ -1358,6 +1362,7 @@ menu_value_dialog_u16:
 ; adjust selection bar to highlight parameter area
       rep #$20
       .al
+      jsr arrows_u16
 -     jsr waitblank
       jsr read_pad
       jsr printtime
@@ -1458,6 +1463,7 @@ menu_value_dialog_u16_print:
       .al
       lda Frame.work_value
       jsr print_number
+      jsr arrows_u16
       brl -
 menu_value_dialog_u16_cont:
     plb
@@ -1488,8 +1494,10 @@ menu_value_dialog_kv8:
       sep #$20
       .as
       cpy #$ffff
-      bne menu_value_dialog_kv8_loop
+      bne menu_value_dialog_kv8_start
       ldy Frame.preset_addr
+menu_value_dialog_kv8_start:
+      jsr arrows_kv
 menu_value_dialog_kv8_loop:
       phy
         jsr waitblank
@@ -1563,6 +1571,7 @@ menu_value_dialog_kv8_cancel:
         lda @w KVEntry.text+2,y
         jsr print_at_bar
       ply
+      jsr arrows_kv
       jsr menu_check_change_hook
       brl menu_value_dialog_kv8_loop
 menu_value_dialog_kv8_cont:
@@ -1676,6 +1685,103 @@ print_at_col:
   .call print_text
   .unparam print_text
   rts
+
+; the arrows for a number in its ValueRange: up below max, down above min
+; (Frame.work_value; arrows_u8: its low byte); any register sizes, keep them
+arrows_u8:
+  php
+  rep #$30
+  .al
+  .xl
+  lda Frame.work_value
+  and #$00ff
+  bra arrows_range
+arrows_u16:
+  php
+  rep #$30
+  .al
+  .xl
+  lda Frame.work_value
+arrows_range:
+  phx
+  phy
+  ldx #$0000
+  ldy #ValueRange.max
+  cmp [Frame.preset_addr],y
+  bcs +
+  inx                           ; bit 0: up
++ cmp [Frame.preset_addr]       ; (ValueRange.min)
+  beq +
+  bcc +
+  inx                           ; bit 1: down
+  inx
++ txa
+  jsr print_arrows
+  ply
+  plx
+  plp
+  rts
+
+; the arrows for the key-value entry at Y (DB: the bank of its table): up if
+; there is a next entry, down if there is a previous one; any register
+; sizes, keep them
+arrows_kv:
+  php
+  rep #$30
+  .al
+  .xl
+  phx
+  lda #$0000
+  ldx @w size(KVEntry)+KVEntry.key,y
+  cpx #$ffff
+  beq +
+  ora #$0001                    ; bit 0: up
++ cpy Frame.preset_addr
+  beq +
+  ora #$0002                    ; bit 1: down
++ jsr print_arrows
+  plx
+  plp
+  rts
+
+; show which ways up and down change the value: arrows in the column between
+; the value and the right border (A, low byte: bit 0 up, bit 1 down; none
+; clears the column); any register sizes, keeps them and X and Y
+print_arrows:
+  php
+  rep #$30
+  .al
+  .xl
+  phx
+  phy
+  and #$0003
+  tax
+  sep #$20
+  .as
+  lda @l arrow_chars,x
+  .param pha
+  lda wram(window_x)
+  clc
+  adc wram(window_w)
+  dec a
+  dec a
+  .param pha
+  lda wram(bar_yl)
+  inc a
+  .param pha
+  lda #$01                      ; the palette of the value
+  bit Frame.text_grey
+  bpl +
+  lda #$06
++ .param pha
+  .call put_char
+  .unparam put_char
+  ply
+  plx
+  plp
+  rts
+arrow_chars:
+  .byte ' ', CHAR_ARROW_UP, CHAR_ARROW_DOWN, CHAR_ARROW_UPDOWN
 
 menu_check_change_hook:
   php

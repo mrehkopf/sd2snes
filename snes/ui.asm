@@ -238,6 +238,61 @@ _f := _p[1]
   .endfor
   .cerror * - fold_table != $80, "fold_table: one byte for each of the characters $80-$FF"
 
+; put the character p_char at column p_x, row p_y with palette p_pal into the
+; tile buffers as it is: unlike print_text, without fold_table and buttons.
+; For the menu's own glyphs in the folded characters (CHAR_ARROW_*).
+put_char .block
+  .virtual #0,d
+Frame .block
+  attr          .word ?         ; palette and priority bits of the tile
+  offset        .word ?         ; column, then offset in the tile buffers
+  _             .dstruct SaveJSR
+  p_pal         .byte ?         ; palette, pushed last
+  p_y           .byte ?         ; row
+  p_x           .byte ?         ; column
+  p_char        .byte ?         ; character, pushed first
+.endblock
+  .endvirtual
+  .enter
+  rep #$30
+  .al
+  .xl
+  lda Frame.p_pal
+  and #$00ff
+  xba
+  asl
+  asl
+  ora #$2000
+  sta Frame.attr
+  lda Frame.p_x                 ; offset in the tile buffers:
+  and #$00ff                    ; 64 * row + column, word aligned
+  sta Frame.offset
+  lda Frame.p_y
+  and #$00ff
+  xba
+  lsr
+  lsr
+  clc
+  adc Frame.offset
+  and #$fffe
+  tax
+  lda Frame.p_char
+  and #$00ff
+  asl                           ; BG1 tile: 2 * char
+  lsr Frame.offset              ; odd column: BG2
+  bcs bg2
+  ora Frame.attr
+  sta @l BG1_TILE_BUF,x
+  bra out
+bg2:
+  asl                           ; BG2 tile: 4 * char (see FONT_BASE)
+  ora Frame.attr
+  sta @l BG2_TILE_BUF,x
+out:
+  .leave
+  rts
+.endblock
+
 ; draw the current window (window_x/y/w/h) with its title (window_taddr/
 ; window_tbank, none if the string is empty)
 draw_window .block

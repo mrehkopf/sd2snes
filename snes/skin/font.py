@@ -30,8 +30,9 @@ FIRST_SLOT = {2: 4, 3: 4, 4: 1}
 # character in them. Its cell holds the empty piece of the progress bar.
 BUTTON_CODE = 0x90
 # the characters the menu prints as ASCII ones (FOLDS in ui.asm) never show in
-# text either; the art has the other pieces of the progress bar in some of them
-# and placeholders, as wide as the cell, in the rest
+# text either; the art has the other pieces of the progress bar and the arrows
+# of the value settings in some of them, and placeholders, as wide as the cell,
+# in the rest
 FOLDED = [0x82, 0x84, 0x88, 0x8b, 0x91, 0x92, 0x93, 0x94, 0x96, 0x97, 0x98, 0x9b,
           0xa0, 0xa4, 0xa6, 0xa7, 0xa8, 0xab, 0xac, 0xb4, 0xb6, 0xb8, 0xbb]
 WIDE = {BUTTON_CODE, *FOLDED}

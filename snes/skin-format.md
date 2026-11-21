@@ -163,6 +163,9 @@ bitplanes 0+1, then rows of bitplanes 2+3), the left half, then the right half.
 - The progress bar is made of characters that never show in text, which the menu writes to the
   screen itself: $82 is its left end, $84 its right end, and $90-$94 are the 8 pixel pieces
   between them, with 0, 2, 4, 6 and 8 pixels filled. No menu page shows it yet.
+- While a setting is being changed, an arrow to the right of its value shows which ways up and
+  down change it: $97 up, $98 down, $96 both. The menu writes these characters to the screen
+  itself, on either BG, so they are drawn like text: 8 pixels wide, colors 0-3.
 - Characters 16 and 20-31 draw the windows: 20-23 the corners (top left, top right, bottom left,
   bottom right), 24 the top and 25 the bottom border, 26 the left and 27 the right border, 28 and
   29 the tees left and right of a window title, 30 and 31 the tees that join a separator line to
