@@ -967,11 +967,14 @@ always @(posedge CLK2) begin
 end
 
 // other owners: early in the high phase, at a writable address only in a read cycle
-// or a CPU halt, and in the low phase once the address has settled off the PSRAM
+// or a CPU halt. Not in the low phase: the address there may not be the cycle's yet.
+// After an HDMA the rev-1 S-CPU leaves the last table address on the bus well into the
+// low phase ($7F:9F46 for ~50 ns, the JSL operand's address 104 ns into a 184 ns low
+// phase), an MCU read started on it, and the CPU's FastROM operand read had to wait for it.
+// Owners run to the end once started, so a start must wait for the clock rise.
 wire SNES_PSRAM_HIT = ROM_HIT & ~loop_enable;
 wire SPEC_SLOT = ~SD_DMA_TO_ROM &
-                 ( (clk_q & (clk_cnt <= 4'd10) & (~SNES_PSRAM_HIT | (SPEC_HIT & (~spec_writable_r | spec_rd_seen | spec_quiet))))
-                 | (~clk_q & (clk_cnt >= 4'd8) & (clk_cnt <= 4'd11) & addr_settled & ~SNES_PSRAM_HIT));
+                 (clk_q & (clk_cnt <= 4'd10) & (~SNES_PSRAM_HIT | (SPEC_HIT & (~spec_writable_r | spec_rd_seen | spec_quiet))));
 
 // second idle clock: psram_ce's recovery pulse is over, the next read gets its full window.
 // Nothing starts before the configuration register load is done (psram_crload below): it
