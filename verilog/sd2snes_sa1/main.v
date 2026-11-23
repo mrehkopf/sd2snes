@@ -742,10 +742,21 @@ wire MCU_ROM_BUS_HIT = MCU_HIT;
 // starts a ROM cycle can postpone valid cartridge data beyond the S-CPU's
 // sampling point.  Reads are restartable, so give the SNES immediate physical
 // ownership and leave the interrupted request pending for a later retry.
+// A read that has just ended is taken over the same way: when the SNES cycle
+// starts on the clock the read leaves its address state, or one clock later,
+// psram_ce would first wait for the owner to go idle and then for its
+// recovery clock, and /CE came 1.5 or 0.5 clocks late. An SA-1 read that
+// starts just before the SNES puts out a ROM address ends about there, and in
+// a FastROM cycle with the SA-1 running that came too late on an S-CPU-A
+// console (1 byte in a million). The chip left by the read had /CE high for a
+// clock before the SNES takes it in the second case, and keeps it low with
+// the address following in the first, as for a preemption. Not after a write.
+reg [1:0] PSRAM_READ_LEFTr = 2'b00;
+always @(posedge CLK2) PSRAM_READ_LEFTr <= {PSRAM_READ_LEFTr[0], SA1_ROM_HIT | MCU_RD_HIT};
 wire SNES_PSRAM_REQUEST = ROM_HIT & ~IS_SAVERAM;
 wire SNES_PSRAM_READ_PREEMPT_START = SNES_cycle_start_early
                                     & SNES_PSRAM_REQUEST
-                                    & (SA1_ROM_HIT | MCU_RD_HIT)
+                                    & (SA1_ROM_HIT | MCU_RD_HIT | |PSRAM_READ_LEFTr)
                                     & ~SD_DMA_TO_ROM;
 reg SNES_PSRAM_READ_PREEMPTr = 1'b0;
 always @(posedge CLK2) begin
@@ -798,8 +809,12 @@ pll snes_pll(
   .areset(DCM_RST)
 );
 
+// psram_ce sees the owners without the takeover mask: while a takeover runs,
+// the override below drives /CE and psram_ce's outputs aren't used, and
+// otherwise the two are the same. That keeps the takeover term out of
+// psram_ce's paths to the /CE pins.
 wire ROM_CHIP;
-assign ROM_CHIP   = (SD_DMA_TO_ROM) ? MCU_ADDR[23]   : SA1_ROM_BUS_HIT ? SA1_ROM_ADDRr[23]   : MCU_ROM_BUS_HIT ? ROM_ADDRr[23]   : MAPPED_SNES_ADDR[23];
+assign ROM_CHIP   = (SD_DMA_TO_ROM) ? MCU_ADDR[23]   : SA1_ROM_HIT ? SA1_ROM_ADDRr[23]   : MCU_HIT ? ROM_ADDRr[23]   : MAPPED_SNES_ADDR[23];
 assign ROM_ADDR   = (SD_DMA_TO_ROM) ? MCU_ADDR[22:1] : SA1_ROM_BUS_HIT ? SA1_ROM_ADDRr[22:1] : MCU_ROM_BUS_HIT ? ROM_ADDRr[22:1] : MAPPED_SNES_ADDR[22:1];
 assign ROM_ADDR0  = (SD_DMA_TO_ROM) ? MCU_ADDR[0]    : SA1_ROM_BUS_HIT ? SA1_ROM_ADDRr[0]    : MCU_ROM_BUS_HIT ? ROM_ADDRr[0]    : MAPPED_SNES_ADDR[0];
 
@@ -814,7 +829,7 @@ psram_ce psram_ce(
   .SNES_CYCLE_START(SNES_cycle_start),
   .SNES_CYCLE_END(SNES_cycle_end),
   .SNES_DEAD(SNES_DEADr),
-  .OTHER_ACTIVE(SA1_ROM_BUS_HIT | MCU_ROM_BUS_HIT),
+  .OTHER_ACTIVE(SA1_ROM_HIT | MCU_HIT),
   .SD_DMA_TO_ROM(SD_DMA_TO_ROM),
   .SD_DMA_SRAM_ACTIVE(SD_DMA_SRAM_ACTIVE),
   .ROM_1CE(PSRAM_1CE),
@@ -915,7 +930,10 @@ always @(posedge CLK2) begin
   if(SNES_DEADr & SNES_CPU_CLKr[1]) STATE <= ST_IDLE; // interrupt+restart an ongoing MCU access when the SNES comes alive
   // Leave an interrupted read pending and retry it after the SNES ROM cycle.
   // The bus-qualified hit signals above keep it away from the PSRAM pins.
-  else if(SNES_PSRAM_READ_PREEMPT) STATE <= ST_IDLE;
+  // Not in the cycle's last clock: SNES_cycle_end is the next read's slot
+  // (free_slot) while the SNES runs from ROM, and the takeover would eat it.
+  // The state is idle by then and the takeover ends on that edge.
+  else if(SNES_PSRAM_READ_PREEMPT & ~SNES_cycle_end) STATE <= ST_IDLE;
   else
   case(STATE)
     ST_IDLE: begin
