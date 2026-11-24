@@ -155,12 +155,18 @@ main.bit: main.ncd main.ut
 	$(call T)
 
 # IP Core regeneration, from fresh copies of the .xco, the coregen project and the .coe
-# files the core reads (coe_file=./<name> in the .xco)
+# files the core reads (coe_file=./<name> in the .xco).
+# A coregen project set to VHDL (sdd1) writes a .vhd wrapper only. main.prj lists the
+# Verilog one, so the tracked wrapper is used then; and the core's tracked .xise names
+# the .vhd next to it, without which opening the project prints an error into the part
+# name and the map/par options read from it, so that wrapper is put there (untracked)
 $(XIL_IPGEN_DIR)/%.ngc: $(XIL_IPCORE_DIR)/%.xco $(XIL_IPCORE_DIR)/coregen.cgc
 	$(call T,[mk2] fpga_$(CORE) - Regenerate IP Cores)
 	mkdir -p $(XIL_IPGEN_DIR)
 	cp $^ $(XIL_IPGEN_DIR)/
 	$(XILINX_ENV) $(XILINX_BIN)/coregen -p $(XIL_IPGEN_DIR) -b $(XIL_IPGEN_DIR)/$*.xco -r
+	[ -f $(XIL_IPGEN_DIR)/$*.v ] || cp $(XIL_IPCORE_DIR)/$*.v $(XIL_IPGEN_DIR)/
+	[ ! -f $(XIL_IPGEN_DIR)/$*.vhd ] || cp $(XIL_IPGEN_DIR)/$*.vhd $(XIL_IPCORE_DIR)/
 
 xil_ip_coe = $(shell sed -n 's/^CSET coe_file=\.\/\([^[:space:]]*\).*/\1/p' $(XIL_IPCORE_DIR)/$(1).xco 2>/dev/null)
 $(foreach ip,$(XIL_IP_NAMES),$(eval $(XIL_IPGEN_DIR)/$(ip).ngc: $(addprefix $(XIL_IPCORE_DIR)/,$(call xil_ip_coe,$(ip)))))
