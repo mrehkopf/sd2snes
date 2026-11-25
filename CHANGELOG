@@ -1,3 +1,79 @@
+v1.12.0
+=======
+ * [All] Skin support: Palette, Logo graphics, background sprites with optional
+         scrolling, selection bar, font. Formats supported:
+         - new .skin format
+         - old menu ROMs (menu.bin / m3nu.bin)
+         - ludufre sd2snes+ *.thm v1
+         All of these can be loaded and applied directly from the menu now.
+         Skin editor for the new features still pending.
+ * [All] Included new demo skins: Night (default), NorthSky, Teal, Dusk. The classic look is
+         still reachable via: Configuration -> Skin -> "Use the built-in skin"
+         (or hold SELECT at power-on to skip the skin once).
+ * [All] Cheat editor: add, edit, remove and switch cheats in the menu
+         ("Cheats..." in the context menu of a game); Game Genie and
+         Pro Action Replay codes
+ * [All] "Cursor memory" for the file browser: continue browsing where you last
+         started the game (or just at the top of the same folder). Can be set
+         separately for resetting to the menu and cold starts.
+ * [All] Menu cosmetics:
+         - Controller buttons graphics (Americas and EU/JP switchable)
+         - New font with a subset of the Windows-1252 character set
+         - Arrows for menu settings showing the possible D-pad directions
+ * [All] Save states: reworked in-game handler. Button combinations are checked by
+         the FPGA and consume far less SNES CPU time -> less disturbance in games
+ * [Mk2] SA-1: add MSU-1 support (audio and data)
+ * [Pro] Rev.D: use the MCU's SDIO host for SD card access
+ * [All] USB: LS can report file sizes; user-defined file flags (Thanks Factor-64!)
+ * [All] Reset patch: adjust the accepted CPU-PPU clock phase for PAL consoles
+         - Compromise: Kirby Super Star / $2100 DMA games show no flickering
+           sprite slivers anymore, but Chrono Trigger / $2133 DMA still does.
+           Can't be fully eliminated on PAL consoles.
+ * [All] Accept headerless 96Mbit uncompressed Star Ocean ROMs
+ * [All] FPGA cores are now stored uncompressed on the SD card. Speeds up core loading
+         and saves some code space.
+ * fixes:
+   - [All] SA-1: fix (sr,S),Y addressing
+   - [All] SA-1: fix (dp),Y addressing across bank boundaries
+   - [All] SA-1: fix character conversion DMA type 1 repeating characters
+   - [All] SA-1: arithmetic unit (division, cumulative sum, overflow flag)
+           now behaves like the real chip
+   - [All] SA-1: STP now halts the SA-1 until it is reset
+   - [All] SA-1: avoid bus contention when the SNES writes to ROM (hypothetically)
+   - [All] Fix auto region patch timing ($213F)
+   - [All] Brightness limit/transient fixes: fix wrong brightness when a game writes
+           $2100 by DMA or HDMA from WRAM
+   - [All] In-game hook: fix crashes when HDMA interrupts a vector fetch
+           (predominantly in Seiken Densetsu 3 transition effects and boss fights)
+   - [All] Save states: fix wrong graphics after loading a state on some
+           consoles (DMA data was sampled too early)
+   - [All] Save states: apply ROM patches from savestate_fixes.yml again
+           (Puzzle Bobble)
+   - [All] MSU-1: fix 1kB of audio sometimes getting lost after a track start
+   - [All] MSU-1: fix games rebooting repeatedly after a short reset with the
+           reset patch on
+   - [Pro] MSU-1: fix data and audio dropouts with in-game save states on
+   - [All] Reset patch: fix the console occasionally hanging after a reset
+   - [All] Menu: fix autosave / MSU-1 autosave settings not being saved or
+           used correctly (config space address clash)
+   - [All] Menu: fix occasional garbled menu windows (shared PPU 2-byte reg counter)
+   - [All] DSP: always map LoROM DSPx at 30-3f:8000-ffff (expanded ROMs)
+   - [Pro] Improve PSRAM timing and stability (notably on Super Nt when not
+           booting to the cartridge directly)
+   - [All] SuperFX: more timing margin for save RAM writes
+   - [All] Fix RTC broken day of week calculation (S-RTC, BS-X)
+   - [All] USB: fix TIME command
+   - [All] USB: fix the cart taking no more commands after one arrived while
+           another was still being handled (all carts except Rev.D)
+   - [Pro] USB: fix stuck transfers on Rev.D (Thanks Nick Katsaros!)
+   - [All] SGB: fix ROM bank switching in some MBC5 games (#312) (Thanks ludufre!)
+   - [All] SGB: fix Tales of Phantasia - Narikiri Dungeon hanging after the naming screen
+ * known limitation:
+   - [All] On consoles with an "S-WRAM A" chip, brightness limit and 1CHIP
+           transient fixes do not work reliably on some games, notably Star
+           Fox and Kirby Super Star. Cause: the cartridge cannot overcome the
+           S-WRAM A's drive strength. Not a new issue but just recently discovered.
+
 v1.11.2
 =======
  * [All] Add context menu to recent games list:
