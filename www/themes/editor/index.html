@@ -357,19 +357,24 @@
 		fr = new FileReader();
 		fr.readAsArrayBuffer(file);
 		fr.onloadend = function () {
-			menu = new Uint8Array(fr.result);
-			v = selectVersion(menu);
+			var data = new Uint8Array(fr.result);
+			var name = input.value.replace(/.*[\/\\]/, '');
+			var ver = selectVersion(data);
+			if (!ver) {
+				// keep the menu data from before
+				$("#menucheck").text(name + ": unknown menu version, or no menu ROM." +
+					(menu ? " The editor keeps using " + menuName + "." : ""));
+				return;
+			}
+			menu = data;
+			v = ver;
 			setGlobalMenuPointers(v);
-			menuName = input.value.replace(/.*[\/\\]/, '');
+			menuName = name;
 
 			if (menuName === "menu.bin" || menuName === "m3nu.bin") {
-				if (v) {
-					$("#menucheck").html(menuName + " loaded - version " + v.name + " detected!");
-				} else {
-					$("#menucheck").html(menuName + " loaded. (might be the wrong size, or incompatible version)");
-				}
+				$("#menucheck").html(menuName + " loaded - version " + v.name + " detected!");
 			} else {
-				$("#menucheck").html(menuName + " loaded. (might be the wrong file)");
+				$("#menucheck").html(menuName + " loaded - version " + v.name + " detected. (might be the wrong file)");
 			}
 		}
 	}
@@ -493,13 +498,24 @@ var menuHDMA = [
 	[1, 0, 0, 0]
 ];
 
-	function doStuff() {
-		if (menu) {
+	// the menu with the editor's settings applied; a copy, so the loaded menu stays
+	// as it was (antiAlias() can't be undone)
+	function patchedMenu() {
+		var loaded = menu;
+		menu = loaded.slice();
+		try {
 			grabColors();
 			uploadGFX();
 			uploadPalettes();
 			antiAlias();
-			downloadBlob(menu, menuName);
+			return menu;
+		} finally {
+			menu = loaded;
+		}
+	}
+	function doStuff() {
+		if (menu) {
+			downloadBlob(patchedMenu(), menuName);
 		}
 	}
 	function grabColors() {
@@ -553,7 +569,7 @@ var menuHDMA = [
 		}
 	}
 	function uploadGFX() {
-		if ($("#masterChangeImage").prop("checked")) {
+		if ($("#masterChangeImage").prop("checked") && parentMeans) { // only with an image loaded
 			var sizeX = 256, sizeY = 56;
 			for (var i = 0; i < sizeX * sizeY + 148 * 8; i++) {
 				menu[MENU_IMG_BASE + i] = 0;
@@ -578,7 +594,7 @@ var menuHDMA = [
 		}
 	}
 	function uploadPalettes() {
-		if ($("#masterChangeImage").prop("checked")) {
+		if ($("#masterChangeImage").prop("checked") && means) { // only with an image loaded
 			//alert("image");
 			for (var i = 0; i < palIndices.length; i++) {
 				var r = means[i][0];
