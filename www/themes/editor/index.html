@@ -1,5 +1,7 @@
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/1.10.2/jquery.min.js"></script>
 <script src="jscolor.js"></script>
+<script src="../skinconv.js"></script>
+<script src="baserom.js"></script>
 <script type="text/javascript">
 	var BITMAP_IMG_BASE = 0x3FA;
 	var BITMAP_PAL_BASE = 0x36;
@@ -13,6 +15,7 @@
 	var IMAGE_WIDTH = 256, IMAGE_HEIGHT = 56;
 	var menu;
 	var menuName;
+	var menuIsBase = false; // menu holds the built-in menu data (baserom.js), not a loaded ROM
 	var means; // palette
 	var parentMeans; // indices
 	var colors;
@@ -359,17 +362,23 @@
 		fr.onloadend = function () {
 			var data = new Uint8Array(fr.result);
 			var name = input.value.replace(/.*[\/\\]/, '');
-			var ver = selectVersion(data);
+			var skinMenu = SkinConv.hasSkinSupport(data);
+			var ver = skinMenu ? null : selectVersion(data);
 			if (!ver) {
 				// keep the menu data from before
-				$("#menucheck").text(name + ": unknown menu version, or no menu ROM." +
-					(menu ? " The editor keeps using " + menuName + "." : ""));
+				$("#menucheck").text(name + (skinMenu
+					? " is a menu with skin support (v1.12.0 or later), which can't be patched."
+					: ": unknown menu version, or no menu ROM.") +
+					" The editor keeps using " + (menuIsBase ? "its built-in menu data" : menuName) +
+					"; you can save the theme as a skin file below.");
 				return;
 			}
 			menu = data;
 			v = ver;
 			setGlobalMenuPointers(v);
 			menuName = name;
+			menuIsBase = false;
+			showMenuState();
 
 			if (menuName === "menu.bin" || menuName === "m3nu.bin") {
 				$("#menucheck").html(menuName + " loaded - version " + v.name + " detected!");
@@ -377,6 +386,24 @@
 				$("#menucheck").html(menuName + " loaded - version " + v.name + " detected. (might be the wrong file)");
 			}
 		}
+	}
+
+	// without a loaded menu ROM, the editor patches the built-in menu data, which is
+	// good only for a skin file
+	function useBaseRom() {
+		menu = BaseRom.rom();
+		v = selectVersion(menu);
+		setGlobalMenuPointers(v);
+		menuName = null;
+		menuIsBase = true;
+		showMenuState();
+		$("#menucheck").text("No menu ROM loaded: the editor uses its built-in menu data (the stock look of " +
+			BaseRom.title.replace(/^.*\s/, "") + ") and can save the theme as a skin file.");
+	}
+
+	function showMenuState() {
+		$("#downloadMenu").prop("disabled", menuIsBase);
+		$("#downloadMenuNote").text(menuIsBase ? " (needs a menu ROM, see the top of the page)" : "");
 	}
 
 	function charCodeFromCharacter(c) {
@@ -514,9 +541,40 @@ var menuHDMA = [
 		}
 	}
 	function doStuff() {
-		if (menu) {
+		if (menu && !menuIsBase) {
 			downloadBlob(patchedMenu(), menuName);
 		}
+	}
+	// the patched menu as a skin file for menus with skin support
+	function downloadSkin() {
+		var list = document.getElementById("skinnotes");
+		list.innerHTML = "";
+		if (!menu) {
+			return;
+		}
+		var notes = [];
+		var skin;
+		try {
+			skin = SkinConv.convert(patchedMenu(), v, notes, { font: $("#skinFont").prop("checked") });
+		} catch (e) {
+			notes = ["The skin file could not be made: " + e.message];
+		}
+		notes.forEach(function (n) {
+			var li = document.createElement("li");
+			li.textContent = n;
+			list.appendChild(li);
+		});
+		if (!skin) {
+			return;
+		}
+		var name = $("#skinName").val().replace(/^.*[\/\\]/, "").trim();
+		if (!name) {
+			name = "theme.skin";
+		}
+		if (!/\.skin$/i.test(name)) {
+			name += ".skin";
+		}
+		downloadBlob(skin, name, "application/octet-stream");
 	}
 	function grabColors() {
 		var gradhi = hexToRgb($("#gradhi").val());
@@ -970,6 +1028,9 @@ var menuHDMA = [
 		drawPreview();
 	}
 	window.onload = function () {
+		if (!menu) {
+			useBaseRom();
+		}
 		if (localStorage.getItem("savedOptions")) {
 			var all = localStorage.getItem("savedOptions");
 			loadOptions(all);
@@ -1259,6 +1320,24 @@ var menuHDMA = [
 			background-color: #b5b6e4;
 		}
 
+		.button4 {
+			padding: 5px;
+			color: white;
+			background-color: #4f43ae;
+			border: 1px solid #000;
+			border-radius: 5px;
+			cursor: pointer;
+		}
+
+		.button4:hover:enabled {
+			background-color: #b5b6e4;
+		}
+
+		.button4:disabled {
+			opacity: 0.5;
+			cursor: default;
+		}
+
 		body {
 			background-image: url(img/3.jpg);
 			background-attachment: fixed;
@@ -1339,6 +1418,9 @@ input.jscolor {
 			</script>
 			<h2>sd2snes / FXPAK Pro menu.bin Editor</h2>
 			<h4>Load your menu.bin (sd2snes) or m3nu.bin (sd2snes / FXPAK Pro) from your sd2snes folder:</h4>
+			<p>Menus up to v1.11.2 are patched directly. Newer menus (v1.12.0 and later) can't be patched; they
+				use skin files instead. To make one, you don't need to load a menu: save the theme with
+				"Download skin file" at the bottom of the page.</p>
 			<input type="file" id="objFileM" hidden="hidden" size="50" /><br />
 			<button type="button" id="custom-button">Choose File</button>
 			<span id="custom-text">No File Chosen</span><br />
@@ -1455,12 +1537,26 @@ input.jscolor {
 			Export: <input type="checkbox" id="masterChangeImage" checked /> Image | <input type="checkbox"
 				id="masterChangeText" checked /> Text Colors | <input type="checkbox" id="masterChangeBackground" checked />
 			Background | <input type="checkbox" id="masterChangeSelector" checked /> Selector Colors<br />
-			<button id="custom-button4" onclick="doStuff();">Download</button> <button id="custom-button4"
-				onclick="drawPreview();">Preview</button><br />
+			<button id="downloadMenu" class="button4" onclick="doStuff();">Download</button> <button id="custom-button4"
+				onclick="drawPreview();">Preview</button><span id="downloadMenuNote"></span><br />
 			<canvas id="preview" width="512" height="448"></canvas> <canvas id="palette" width="256" height="256"></canvas>
 			<canvas id="hidden" width="512" height="448" style="display:none;"></canvas><br />
+			<h4>Save as a skin file (menus with skin support, v1.12.0 and later)</h4>
+			<p>Copy the skin file to <code>/sd2snes/skins/</code> on the SD card and choose it in the menu under
+				Configuration &rarr; Skin. The settings and the export choices above apply to it as to the
+				patched menu.</p>
+			<p>The skin leaves out the font by default, so the menu keeps its built-in one, which has more
+				characters, and the anti-alias and outline settings don't change the text. Tick the box to use
+				this font for plain ASCII, the window frames, the ellipsis and the bullet; all other characters
+				still come from the built-in font.</p>
+			<input type="checkbox" id="skinFont" />
+			<label for="skinFont">Use this font</label><br />
+			<label for="skinName">File name:</label>
+			<input type="text" id="skinName" value="theme.skin" />
+			<button class="button4" onclick="downloadSkin();">Download skin file</button><br />
+			<ul id="skinnotes"></ul>
 			Thanks @ Dotsarecool<br />
-			<em>Last updated Jun 24th 2026</em>
+			<em>Last updated Nov 26th 2026 - skin files</em>
 		</div>
 </body>
 
