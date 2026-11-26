@@ -370,7 +370,7 @@
 					? " is a menu with skin support (v1.12.0 or later), which can't be patched."
 					: ": unknown menu version, or no menu ROM.") +
 					" The editor keeps using " + (menuIsBase ? "its built-in menu data" : menuName) +
-					"; you can save the theme as a skin file below.");
+					"; you can still save the theme as a skin file above.");
 				return;
 			}
 			menu = data;
@@ -397,13 +397,13 @@
 		menuName = null;
 		menuIsBase = true;
 		showMenuState();
-		$("#menucheck").text("No menu ROM loaded: the editor uses its built-in menu data (the stock look of " +
-			BaseRom.title.replace(/^.*\s/, "") + ") and can save the theme as a skin file.");
+		$("#menucheck").text("No menu ROM loaded: the skin file is made from the built-in menu data (the stock look of " +
+			BaseRom.title.replace(/^.*\s/, "") + ").");
 	}
 
 	function showMenuState() {
 		$("#downloadMenu").prop("disabled", menuIsBase);
-		$("#downloadMenuNote").text(menuIsBase ? " (needs a menu ROM, see the top of the page)" : "");
+		$("#downloadMenuNote").text(menuIsBase ? " (load a menu ROM first)" : "");
 	}
 
 	function charCodeFromCharacter(c) {
@@ -1416,35 +1416,10 @@ input.jscolor {
 					}
 				}
 			</script>
-			<h2>sd2snes / FXPAK Pro menu.bin Editor</h2>
-			<h4>Load your menu.bin (sd2snes) or m3nu.bin (sd2snes / FXPAK Pro) from your sd2snes folder:</h4>
-			<p>Menus up to v1.11.2 are patched directly. Newer menus (v1.12.0 and later) can't be patched; they
-				use skin files instead. To make one, you don't need to load a menu: save the theme with
-				"Download skin file" at the bottom of the page.</p>
-			<input type="file" id="objFileM" hidden="hidden" size="50" /><br />
-			<button type="button" id="custom-button">Choose File</button>
-			<span id="custom-text">No File Chosen</span><br />
-			<br />
-			<div id="menucheck"></div><br />
-			<input type="button" id="cmdUpload" value="Upload" hidden="hidden" />
-			<script type="text/javascript">
-				const realFileBtn = document.getElementById('objFileM');
-				const realFileBtn1 = document.getElementById('cmdUpload');
-				const customBtn = document.getElementById("custom-button");
-				const customTxt = document.getElementById("custom-text");
-
-				customBtn.addEventListener("click", function () {
-					realFileBtn.click();
-				});
-				realFileBtn.addEventListener("change", function () {
-					if (realFileBtn.value) {
-						customTxt.innerHTML = realFileBtn.value.match(/[\/\\]([\w\d\s\.\-\(\)]+)$/)[1];
-						realFileBtn1.click();
-					} else {
-						customTxt.innerHTML = "No File chosen";
-					}
-				}); 
-			</script>
+			<h2>sd2snes / FXPAK Pro Theme Editor</h2>
+			<p>Make a theme for the menu and save it as a skin file for menus with skin support (v1.12.0
+				and later); the download is below the preview. Older menus (up to v1.11.2) can't load skins, but
+				the editor can patch the theme into one of them: see "Patch an old menu ROM" at the end.</p>
 
 
 			<h4>Load image (256 × 56):</h4><br />
@@ -1537,14 +1512,12 @@ input.jscolor {
 			Export: <input type="checkbox" id="masterChangeImage" checked /> Image | <input type="checkbox"
 				id="masterChangeText" checked /> Text Colors | <input type="checkbox" id="masterChangeBackground" checked />
 			Background | <input type="checkbox" id="masterChangeSelector" checked /> Selector Colors<br />
-			<button id="downloadMenu" class="button4" onclick="doStuff();">Download</button> <button id="custom-button4"
-				onclick="drawPreview();">Preview</button><span id="downloadMenuNote"></span><br />
+			<button id="custom-button4" onclick="drawPreview();">Preview</button><br />
 			<canvas id="preview" width="512" height="448"></canvas> <canvas id="palette" width="256" height="256"></canvas>
 			<canvas id="hidden" width="512" height="448" style="display:none;"></canvas><br />
 			<h4>Save as a skin file (menus with skin support, v1.12.0 and later)</h4>
 			<p>Copy the skin file to <code>/sd2snes/skins/</code> on the SD card and choose it in the menu under
-				Configuration &rarr; Skin. The settings and the export choices above apply to it as to the
-				patched menu.</p>
+				Configuration &rarr; Skin. The settings and the export choices above apply to it.</p>
 			<p>The skin leaves out the font by default, so the menu keeps its built-in one, which has more
 				characters, and the anti-alias and outline settings don't change the text. Tick the box to use
 				this font for plain ASCII, the window frames, the ellipsis and the bullet; all other characters
@@ -1555,8 +1528,39 @@ input.jscolor {
 			<input type="text" id="skinName" value="theme.skin" />
 			<button class="button4" onclick="downloadSkin();">Download skin file</button><br />
 			<ul id="skinnotes"></ul>
+			<h4>Patch an old menu ROM (up to v1.11.2)</h4>
+			<p>Menus up to v1.11.2 have no skin support, but the editor can patch the theme into one directly.
+				Load your menu.bin (sd2snes) or m3nu.bin (sd2snes / FXPAK Pro) from your sd2snes folder, then
+				download the patched menu and copy it back. A loaded menu is also what the skin file above is
+				made from, in place of the built-in menu data, so the parts not exported keep its look.</p>
+			<input type="file" id="objFileM" hidden="hidden" size="50" /><br />
+			<button type="button" id="custom-button">Choose File</button>
+			<span id="custom-text">No File Chosen</span><br />
+			<br />
+			<div id="menucheck"></div><br />
+			<input type="button" id="cmdUpload" value="Upload" hidden="hidden" />
+			<script type="text/javascript">
+				const realFileBtn = document.getElementById('objFileM');
+				const realFileBtn1 = document.getElementById('cmdUpload');
+				const customBtn = document.getElementById("custom-button");
+				const customTxt = document.getElementById("custom-text");
+
+				customBtn.addEventListener("click", function () {
+					realFileBtn.click();
+				});
+				realFileBtn.addEventListener("change", function () {
+					if (realFileBtn.value) {
+						customTxt.innerHTML = realFileBtn.value.match(/[\/\\]([\w\d\s\.\-\(\)]+)$/)[1];
+						realFileBtn1.click();
+					} else {
+						customTxt.innerHTML = "No File chosen";
+					}
+				}); 
+			</script>
+			<button id="downloadMenu" class="button4" onclick="doStuff();">Download patched menu</button><span
+				id="downloadMenuNote"></span><br /><br />
 			Thanks @ Dotsarecool<br />
-			<em>Last updated Nov 26th 2026 - skin files</em>
+			<em>Last updated Nov 27th 2026 - skin files</em>
 		</div>
 </body>
 
