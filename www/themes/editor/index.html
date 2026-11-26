@@ -424,6 +424,11 @@
 			b: parseInt(result[3], 16)
 		} : null;
 	}
+
+	const rgbToHex = (col) => {
+		return "#" + ((col.r << 16) + (col.g << 8) + col.b).toString(16).padStart(6, '0');
+	}
+
 /////////////////
 var palIndices = [
 	                        0x04,                   0x08,                   0x0C,
@@ -527,6 +532,7 @@ var menuHDMA = [
 		var textRed = hexToRgb($("#textured").val());
 		var textGray = hexToRgb($("#textprev").val());
 		var textOrange = hexToRgb($("#textuorange").val());
+		var textOutlineHint = hexToRgb($("#textoutlinehint").val());
 
 		var order = [
 			textWhite, textYellow, textGreen, textBlue,
@@ -538,12 +544,12 @@ var menuHDMA = [
 			menuPalette[3 * i + 0][0] = parseInt(order[i].r / 8);
 			menuPalette[3 * i + 0][1] = parseInt(order[i].g / 8);
 			menuPalette[3 * i + 0][2] = parseInt(order[i].b / 8);
-			menuPalette[3 * i + 1][0] = parseInt((order[i].r + 3 * averageBackground.r) / 4 / 8);
-			menuPalette[3 * i + 1][1] = parseInt((order[i].g + 3 * averageBackground.g) / 4 / 8);
-			menuPalette[3 * i + 1][2] = parseInt((order[i].b + 3 * averageBackground.b) / 4 / 8);
-			menuPalette[3 * i + 2][0] = parseInt((3 * order[i].r + averageBackground.r) / 4 / 8);
-			menuPalette[3 * i + 2][1] = parseInt((3 * order[i].g + averageBackground.g) / 4 / 8);
-			menuPalette[3 * i + 2][2] = parseInt((3 * order[i].b + averageBackground.b) / 4 / 8);
+			menuPalette[3 * i + 1][0] = parseInt((order[i].r + 3 * textOutlineHint.r) / 4 / 8);
+			menuPalette[3 * i + 1][1] = parseInt((order[i].g + 3 * textOutlineHint.g) / 4 / 8);
+			menuPalette[3 * i + 1][2] = parseInt((order[i].b + 3 * textOutlineHint.b) / 4 / 8);
+			menuPalette[3 * i + 2][0] = parseInt((2 * order[i].r + textOutlineHint.r) / 3 / 8);
+			menuPalette[3 * i + 2][1] = parseInt((2 * order[i].g + textOutlineHint.g) / 3 / 8);
+			menuPalette[3 * i + 2][2] = parseInt((2 * order[i].b + textOutlineHint.b) / 3 / 8);
 		}
 	}
 	function uploadGFX() {
@@ -633,6 +639,11 @@ var menuHDMA = [
 			menu[MENU_SELECTION_MATH_BASE + 5] = selection[0][1] | 0x40;
 			menu[MENU_SELECTION_MATH_BASE + 8] = selection[0][2] | 0x80;
 			menu[MENU_SELECTION_MATH_BASE + 11] = 0;
+			if($("#barshadow").prop("checked")) {
+				menu[MENU_SELECTION_MATH_BASE + 13] |= 0x40; // set 1/2 bit in color math for bottom line of bar
+			} else {
+				menu[MENU_SELECTION_MATH_BASE + 13] &= ~0x40; // clear the same bit
+			}
 		}
 	}
 	function indexColor() {
@@ -753,14 +764,32 @@ var menuHDMA = [
 		}
 	}
 	function antiAlias() {
-		if ($("#antialias").prop("checked")) {
 			for (var i = FONT_BASE; i < FONT_BASE + 0x1000; i += 2) {
-				for (var j = 0; j < 8; j++) {
-					if ((menu[i + 1] >> j) & 0x01 == 1) {
+/*				for (var j = 0; j < 8; j++) {
+					var col =  ((menu[i + 0] >> j) & 0x01)
+					         |(((menu[i + 1] >> j) & 0x01) << 1);
+					if(col == 3) {
+						if (!$("#antialias").prop("checked")) {
+							menu[i + 1] &= ~(1 << j);
+						}
+					} else if (col == 2) {
+						if (!$("#outline").prop("checked")) {
+							menu[i + 1] &= ~(1 << j);
+						}
+					}
+					
+					if (   ((menu[i + 1] >> j) & 0x01)
+				      && ((menu[i + 0] >> j) & 0x01)) {
 						menu[i + 0] &= ~(1 << j);
 						menu[i + 1] &= ~(1 << j);
 					}
 				}
+			}*/
+			if (!$("#antialias").prop("checked")) {
+				menu[i + 1] &= ~menu[i + 0]; // color 3 -> color 1
+			}
+			if (!$("#outline").prop("checked")) {
+				menu[i + 1] &= menu[i + 0];  // color 2 -> color 0
 			}
 		}
 	}
@@ -784,11 +813,11 @@ var menuHDMA = [
 			if (manualBGMode) {
 				for (var i = 0; i < menuHDMA.length; i++) {
 					var size = parseInt($("#manualSize" + i).val());
-					var color = parseInt($("#manualGrad" + i).val(), 0x10);
+					var color = hexToRgb($("#manualGrad" + i).val());
 					menuHDMA[i][0] = size;
-					menuHDMA[i][1] = ((color >> 16) & 0xFF) >> 3;
-					menuHDMA[i][2] = ((color >> 8) & 0xFF) >> 3;
-					menuHDMA[i][3] = ((color >> 0) & 0xFF) >> 3;
+					menuHDMA[i][1] = (color.r) >> 3;
+					menuHDMA[i][2] = (color.g) >> 3;
+					menuHDMA[i][3] = (color.b) >> 3;
 				}
 			} else {
 				for (var i = 0; i < menuHDMA.length; i++) {
@@ -833,8 +862,15 @@ var menuHDMA = [
 			];
 			var hctx = document.getElementById("hidden").getContext("2d");
 			for (var i = 0; i < 12; i++) {
-				if ($("#antialias").prop("checked") && i % 3 != 0) {
-					continue;
+				if (!$("#antialias").prop("checked")) {
+					if(i % 3 == 2) {
+						coloridx[i] -= 2;
+					}
+				}
+				if (!$("#outline").prop("checked")) {
+					if(i % 3 == 1) {
+						continue;
+					}
 				}
 				(function () {
 					var img = new Image();
@@ -874,33 +910,43 @@ var menuHDMA = [
 		setTimeout(function () { // draw selection bars
 			ctx.fillStyle = colorArr(selection[0], true);
 			ctx.globalCompositeOperation = "lighter";
-			ctx.fillRect(6, 130, 500, 16);
-			ctx.fillRect(6, 386, 500, 16);
+			// selection bar
+			ctx.fillRect(6, 132, 500, 14);
+			ctx.fillRect(6, 388, 500, 14);
 			ctx.fillStyle = colorArr(selection[1], true);
-			ctx.fillRect(282, 306, 28, 16);
+			// editing bar
+			ctx.fillRect(282, 308, 28, 14);
 
 			var t = [];
-			t[0] = (menuHDMA[0][1] + selection[0][0]) / 2;
-			t[1] = (menuHDMA[0][2] + selection[0][1]) / 2;
-			t[2] = (menuHDMA[0][3] + selection[0][2]) / 2;
-			ctx.fillStyle = colorArr(t, true);
+			// selection bar highlights
+			ctx.fillStyle = colorArr(selection[0], true);
 			ctx.fillRect(6, 130, 500, 2);
-			t[0] = (menuHDMA[9][1] + selection[1][0]) / 2;
-			t[1] = (menuHDMA[9][2] + selection[1][1]) / 2;
-			t[2] = (menuHDMA[9][3] + selection[1][2]) / 2;
-			ctx.fillStyle = colorArr(t, true);
-			ctx.fillRect(282, 322, 28, 2);
-			t[0] = (menuHDMA[12][1] + selection[0][0]) / 2;
-			t[1] = (menuHDMA[12][2] + selection[0][1]) / 2;
-			t[2] = (menuHDMA[12][3] + selection[0][2]) / 2;
-			ctx.fillStyle = colorArr(t, true);
+			ctx.fillRect(6, 386, 500, 2);
+
+			// editing bar highlight
+			ctx.fillStyle = colorArr(selection[1], true);
+			ctx.fillRect(282, 306, 28, 2);
+
+			var alpha = 1.0;
+			if($("#barshadow").prop("checked")) {
+				alpha = 0.5;
+				ctx.globalCompositeOperation = "source-over";
+			}
+
+			// selection bar shadows
+			ctx.fillStyle = colorArr(selection[0], true, 0, alpha);
+			ctx.fillRect(6, 146, 500, 2);
 			ctx.fillRect(6, 402, 500, 2);
+
+			// editing bar bottom line (shadow)
+			ctx.fillStyle = colorArr(selection[1], true, 0, alpha);
+			ctx.fillRect(282, 322, 28, 2);
 		}, 100);
 		saveOptions();
 	}
-	function colorArr(arr, shift, o = 0) {
+	function colorArr(arr, shift, o = 0, alpha=255) {
 		var x = shift ? 3 : 0;
-		return "rgb(" + (arr[0 + o] << x) + "," + (arr[1 + o] << x) + "," + (arr[2 + o] << x) + ")";
+		return "rgba(" + (arr[0 + o] << x) + "," + (arr[1 + o] << x) + "," + (arr[2 + o] << x) + "," + alpha +")";
 	}
 	function toggleManual() {
 		manualBGMode = !manualBGMode;
@@ -917,8 +963,10 @@ var menuHDMA = [
 	function loadOptions(data) {
 		var all = JSON.parse(data);
 		$("#antialias").prop("checked", all.antialias);
+		$("#outline").prop("checked", all.outline);
 		document.getElementById("selhilight").jscolor.fromString(all.selhilight || "");
 		document.getElementById("selselect").jscolor.fromString(all.selselect || "");
+		$("#barshadow").prop("checked", all.barshadow);
 		document.getElementById("textfile").jscolor.fromString(all.textfile || "");
 		document.getElementById("textfolder").jscolor.fromString(all.textfolder || "");
 		document.getElementById("textugreen").jscolor.fromString(all.textugreen || "");
@@ -926,6 +974,7 @@ var menuHDMA = [
 		document.getElementById("textured").jscolor.fromString(all.textured || "");
 		document.getElementById("textprev").jscolor.fromString(all.textprev || "");
 		document.getElementById("textuorange").jscolor.fromString(all.textuorange || "");
+		document.getElementById("textoutlinehint").jscolor.fromString(all.textoutlinehint || "");
 		document.getElementById("gradhi").jscolor.fromString(all.gradhi || "");
 		document.getElementById("gradlo").jscolor.fromString(all.gradlo || "");
 		$("#gradsize").val(all.gradsize);
@@ -963,8 +1012,10 @@ var menuHDMA = [
 	function saveOptions() {
 		var all = {};
 		all.antialias = $("#antialias").prop("checked");
+		all.outline = $("#outline").prop("checked");
 		all.selhilight = $("#selhilight").val();
 		all.selselect = $("#selselect").val();
+		all.barshadow = $("#barshadow").prop("checked");
 		all.textfile = $("#textfile").val();
 		all.textfolder = $("#textfolder").val();
 		all.textugreen = $("#textugreen").val();
@@ -972,6 +1023,7 @@ var menuHDMA = [
 		all.textured = $("#textured").val();
 		all.textprev = $("#textprev").val();
 		all.textuorange = $("#textuorange").val();
+		all.textoutlinehint = $("#textoutlinehint").val();
 		all.gradhi = $("#gradhi").val();
 		all.gradlo = $("#gradlo").val();
 		all.gradsize = parseInt($("#gradsize").val());
@@ -1005,6 +1057,17 @@ var menuHDMA = [
 		all.gradS12 = $("#manualSize12").val();
 		localStorage.setItem("savedOptions", JSON.stringify(all));
 		return JSON.stringify(all);
+	}
+
+	function setOutlineColorAverage() {
+		var gradhi = hexToRgb($("#gradhi").val());
+		var gradlo = hexToRgb($("#gradlo").val());
+		var averageBackground = gradhi;
+		averageBackground.r = Math.round((gradhi.r + gradlo.r) / 2);
+		averageBackground.g = Math.round((gradhi.g + gradlo.g) / 2);
+		averageBackground.b = Math.round((gradhi.b + gradlo.b) / 2);
+		document.getElementById("textoutlinehint").jscolor.fromString(rgbToHex(averageBackground));
+		drawPreview();
 	}
 </script>
 <html>
@@ -1199,10 +1262,10 @@ var menuHDMA = [
 			border-radius: 5px 20px 0px 0px;
 		}
 
-		input[type="text"],
-		input.jscolor {
+/*		input[type="text"],
+input.jscolor {
 			width: 70px;
-		}
+		}*/
 	</style>
 	</head>
 
@@ -1317,56 +1380,59 @@ var menuHDMA = [
 
 
 			<canvas id="bmpprev" width="256" height="56"></canvas><br />
-			<input type="checkbox" id="antialias" onchange="drawPreview();" />Anti-alias Text?<br />
-			<input class="jscolor" value="5000F8" id="selhilight" onchange="drawPreview();"> - Selection Highlight Color<br />
-			<input class="jscolor" value="B00050" id="selselect" onchange="drawPreview();"> - Selection Selected Color<br />
-			<input class="jscolor" value="FFFFFF" id="textfile" onchange="drawPreview();"> - White Text Color (Used by
+			<input type="checkbox" id="antialias" onchange="drawPreview();" checked="true" />Anti-alias Text | <input type="checkbox" id="outline" onchange="drawPreview();" checked="true" />Outline Text <br />
+			<input class="jscolor" value="#5000F8" id="selhilight" onchange="drawPreview();" /> - Selection Bar Color<br />
+			<input class="jscolor" value="#B00050" id="selselect" onchange="drawPreview();" /> - Active Editing Bar Color<br />
+			<input type="checkbox" id="barshadow" onchange="drawPreview();" />Selection Bar Shadow<br />
+			<input class="jscolor" value="#FFFFFF" id="textfile" onchange="drawPreview();" /> - White Text Color (Used by
 			files)<br />
-			<input class="jscolor" value="FFFF84" id="textfolder" onchange="drawPreview();"> - Yellow Text Color (Used by
+			<input class="jscolor" value="#FFFF84" id="textfolder" onchange="drawPreview();" /> - Yellow Text Color (Used by
 			folders)<br />
-			<input class="jscolor" value="84FF84" id="textugreen" onchange="drawPreview();"> - Green Text Color (used by BS-X
+			<input class="jscolor" value="#84FF84" id="textugreen" onchange="drawPreview();" /> - Green Text Color (used by BS-X
 			time)<br />
-			<input class="jscolor" value="8CEFFF" id="textmenu" onchange="drawPreview();"> - Blue Text Color (Used by
+			<input class="jscolor" value="#8CEFFF" id="textmenu" onchange="drawPreview();" /> - Blue Text Color (Used by
 			menu)<br />
-			<input class="jscolor" value="FF6B8C" id="textured" onchange="drawPreview();"> - Red Text Color<br />
-			<input class="jscolor" value="A5A5A5" id="textprev" onchange="drawPreview();"> - Gray Text Color (Used by
+			<input class="jscolor" value="#FF6B8C" id="textured" onchange="drawPreview();" /> - Red Text Color<br />
+			<input class="jscolor" value="#A5A5A5" id="textprev" onchange="drawPreview();" /> - Gray Text Color (Used by
 			unfocused menu)<br />
-			<input class="jscolor" value="FFBD63" id="textuorange" onchange="drawPreview();"> - Orange Text Color<br />
-			<input class="jscolor" value="000000" id="gradhi" onchange="drawPreview();"> - Background Gradient Color
+			<input class="jscolor" value="#FFBD63" id="textuorange" onchange="drawPreview();" /> - Orange Text Color<br />
+			<input class="jscolor" value="#000000" id="textoutlinehint" onchange="drawPreview();" /> - Text Outline Hint
+			<button id="textoutlineaverage" onclick="setOutlineColorAverage();">Set to gradient average</button><br />
+			<input class="jscolor" value="#000000" id="gradhi" onchange="drawPreview();" /> - Background Gradient Color
 			(Top)<br />
-			<input class="jscolor" value="0A605D" id="gradlo" onchange="drawPreview();"> - Background Gradient Color
+			<input class="jscolor" value="#0A605D" id="gradlo" onchange="drawPreview();" /> - Background Gradient Color
 			(Bottom)<br />
-			<input type="number" min="1" max="127" steps="1" value="11" id="gradsize" onchange="drawPreview();"> - Background
+			<input type="number" min="1" max="127" steps="1" value="11" id="gradsize" onchange="drawPreview();" /> - Background
 			Gradient Size<br />
-			<input type="number" min="1" max="99" steps="1" value="56" id="gradoffset" onchange="drawPreview();"> - Background
+			<input type="number" min="1" max="99" steps="1" value="56" id="gradoffset" onchange="drawPreview();" /> - Background
 			Gradient Offset<br />
 			<input type="checkbox" id="manualBG" onchange="toggleManual();" /> Manual background edit mode<br />
 			<div id="manualBGDiv" style="display:none;">
-				<input class="jscolor" value="5000F8" id="manualGrad0" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad0" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize0" onchange="drawPreview();" /> - Top<br />
-				<input class="jscolor" value="5000F8" id="manualGrad1" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad1" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize1" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad2" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad2" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize2" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad3" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad3" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize3" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad4" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad4" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize4" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad5" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad5" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize5" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad6" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad6" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize6" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad7" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad7" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize7" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad8" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad8" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize8" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad9" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad9" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize9" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad10" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad10" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize10" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad11" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad11" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize11" onchange="drawPreview();" /><br />
-				<input class="jscolor" value="5000F8" id="manualGrad12" onchange="drawPreview();"> <input type="number" min="1"
+				<input class="jscolor" value="#5000F8" id="manualGrad12" onchange="drawPreview();"> <input type="number" min="1"
 					max="127" steps="1" value="11" id="manualSize12" onchange="drawPreview();" /> - Bottom<br />
 			</div>
 			<br />
@@ -1378,7 +1444,7 @@ var menuHDMA = [
 			<canvas id="preview" width="512" height="448"></canvas> <canvas id="palette" width="256" height="256"></canvas>
 			<canvas id="hidden" width="512" height="448" style="display:none;"></canvas><br />
 			Thanks @ Dotsarecool<br />
-			<em>Last updated Jan 15th 2023 - v1.7D - v1.11.0b1+ - generic</em>
+			<em>Last updated Jun 24th 2026</em>
 		</div>
 </body>
 
