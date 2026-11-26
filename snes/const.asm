@@ -82,14 +82,14 @@ mtext_cfg_savestates:             .text "Savestates Settings", 0
 mtext_cfg_scic:                   .text "SuperCIC Settings", 0
 mtext_cfg_skin:                   .text "Skin", 0
 mtext_skin_choose:                .text "Choose a skin…", 0
-mtext_skin_builtin:               .text "Use the built-in skin", 0
+mtext_skin_builtin:               .text "Use built-in skin", 0
 mtext_skin_buttons:               .text "Buttons", 0
-mtext_skin_old_font:              .text "Font of old menus", 0
-mtext_skin_charset:               .text "Character table", 0
-text_buttons_jp:                  .text "Japan/Europe", 0
-text_buttons_us:                  .text "USA", 0
-text_skin_font_builtin:           .text "Built-in", 0
-text_skin_font_own:               .text "Their own", 0
+mtext_skin_old_font:              .text "Legacy theme font", 0
+mtext_skin_charset:               .text "View character table", 0
+text_buttons_jp:                  .text "Asia/Europe", 0
+text_buttons_us:                  .text "Americas", 0
+text_skin_font_builtin:           .text "Replace", 0
+text_skin_font_own:               .text "From theme", 0
 mtext_bsx_timesource:             .text "BS-X clock", 0
 mtext_bsx_time:                   .text "Custom time", 0
 mtext_scic_enable:                .text "Enable SuperCIC", 0
@@ -146,7 +146,7 @@ mdesc_cfg_skin:                   .text "Change the look of the menu", 0
 mdesc_skin_choose:                .text "Pick a skin file in /sd2snes/skins", 0
 mdesc_skin_builtin:               .text "Go back to the original look", 0
 mdesc_skin_buttons:               .text "Controller buttons in help texts: colored or USA style", 0
-mdesc_skin_old_font:              .text "Old menus (.bin) as skins: the built-in font or their own", 0
+mdesc_skin_old_font:              .text "Old themes (.bin) as skins: the built-in font or their own", 0
 mdesc_skin_charset:               .text "All characters of the font, with the selection bar on them", 0
 mdesc_bsx_timesource:             .text "Choose what date and time BS-X games see", 0
 mdesc_bsx_time:                   .text "Set custom time and date for BS-X games", 0
@@ -356,8 +356,8 @@ text_cheat_rom_patches:     .text "ROM patches: ", 0
 text_cheat_wram_patches:    .text "WRAM patches: ", 0
 text_cheat_warn_hook:       .text "WRAM codes need the in-game hook", 0
 text_cheat_warn_start:      .text "Cheats start disabled", 0
-text_cheat_help_list:       .text "{A}Edit  {X}On/Off  {Y}More  {B}Back  {START}Play", 0
-text_cheat_help_edit:       .text "{A}Edit  {Y}More  {START}Done  {B}Discard", 0
+text_cheat_help_list:       .text "{A}Edit  {X}On/Off  {Y}Menu  {B}Back  {START}Play", 0
+text_cheat_help_edit:       .text "{A}Edit  {Y}Menu  {START}Done  {B}Discard", 0
 text_cheat_help_entry:      .text "{START}OK  {X}Cancel", 0
 text_cheat_msg_off:         .text "Cheat disabled: not enough patch slots", 0
 text_cheat_msg_full:        .text "Maximum number of cheats reached", 0
@@ -371,11 +371,11 @@ text_cheat_name:            .text "Name:", 0
 text_cheat_enabled:         .text "Enabled:", 0
 text_cheat_hex_title:       .text "Enter code", 0
 text_cheat_format:          .text "Format:", 0
-text_cheat_fmt_par:         .text "PAR       ", 0
-text_cheat_fmt_gg:          .text "Game Genie", 0
+text_cheat_fmt_par:         .text "Action Replay", 0
+text_cheat_fmt_gg:          .text "Game Genie   ", 0
 text_cheat_code:            .text "Code:", 0
 text_cheat_hex_help:        .text "{A}Type  {B}Delete  {L}{R}Move", 0
-text_cheat_hex_help2:       .text "{SELECT}PAR/Game Genie", 0
+text_cheat_hex_help2:       .text "{SELECT}Toggle Format", 0
 text_cheat_kb_title:        .text "Cheat name", 0
 text_cheat_kb_help:         .text "{A}Type  {Y}Space {B}Delete  {L}{R}Move  {SELECT}Clear", 0
 text_cheat_as_gg:           .text "GG:  ", 0

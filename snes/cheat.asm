@@ -2992,7 +2992,7 @@ cheat_hexpad_draw .block
   sta Frame.print_x
   lda #HEX_Y+1
   sta Frame.print_y
-  lda #10
+  lda #13
   sta Frame.print_count
   lda #$01
   sta Frame.print_pal
