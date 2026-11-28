@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sd2snes Skin Editor</title>
+<link rel="stylesheet" href="editor.css">
+<script src="skinlib.js"></script>
+<script src="preview.js"></script>
+<script src="defaultskin.js"></script>
+<script src="screens.js"></script>
+<script src="colorpicker.js"></script>
+<script src="gradientstrip.js"></script>
+</head>
+<body>
+<header>
+  <h1>sd2snes / FXPAK Pro Skin Editor</h1>
+  <p>Make a skin for the menu (v1.12.0 and later): colors, background gradient, selection bar and
+    logo, with a preview of the menu screen. Start from the built-in look or open a skin file, then
+    download the skin and copy it to <code>/sd2snes/skins/</code> on the SD card; choose it in the menu
+    under Configuration &rarr; Skin. Everything happens in this page; nothing is uploaded.</p>
+</header>
+
+<main>
+  <section id="preview-pane">
+    <div class="screen-row">
+      <canvas id="preview" width="512" height="224"></canvas>
+      <canvas id="grad-strip" tabindex="0" aria-label="Background gradient: color stops per screen line"></canvas>
+    </div>
+    <div class="row">
+      <label for="screen">Screen</label>
+      <select id="screen"></select>
+      <label><input type="checkbox" id="active-bar"> Bar while editing a value</label>
+      <button type="button" id="compare">Hold to see the built-in look</button>
+    </div>
+    <p id="preview-note" class="note warn" hidden>This skin has a scrolling background (SCRL). The
+      preview doesn't draw it yet; the menu shows it.</p>
+  </section>
+
+  <section id="panel">
+    <div class="group">
+      <h2>Skin file</h2>
+      <div class="row">
+        <button type="button" id="new">Start from the built-in look</button>
+        <button type="button" id="open">Open a skin file&hellip;</button>
+        <input type="file" id="open-file" accept=".skin" hidden>
+      </div>
+      <div class="row">
+        <label for="file-name">File name</label>
+        <input type="text" id="file-name" value="my.skin" spellcheck="false">
+        <button type="button" id="download" class="primary">Download skin file</button>
+      </div>
+      <p id="file-info" class="note"></p>
+      <ul id="file-notes" class="notes"></ul>
+    </div>
+
+    <details class="group" open>
+      <summary>Text colors</summary>
+      <p class="note">Each palette has a fill, an outline and a shade color. With "Auto", the outline
+        and the shade follow the fill: they are the fill mixed with the color on the right, by the
+        contrast (the shade by a little over a quarter of it). The built-in colors are mixed toward
+        black at 80%.</p>
+      <div class="row">
+        <label for="text-contrast">Contrast</label>
+        <input type="range" id="text-contrast" min="0" max="100" step="1">
+        <span id="text-contrast-val" class="c5"></span>
+        <label>toward <button type="button" class="swatch" id="text-toward" title="The color the outline and shade are mixed toward"></button></label>
+      </div>
+      <table id="text-colors">
+        <thead><tr><th></th><th></th><th>Fill</th><th>Outline</th><th>Shade</th><th>Auto</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <button type="button" id="text-revert">Use the colors of the opened skin</button>
+    </details>
+
+    <details class="group" open>
+      <summary>Background gradient</summary>
+      <p class="note">The strip beside the preview shows the background color of every screen line.
+        Click it to add a color stop there; drag a stop to move it (with Shift: all stops); drag it
+        off to the side or press Delete to remove it; double-click it for its color.</p>
+      <p id="grad-custom" class="note" hidden>This skin's gradient changes other colors than the
+        background too, so it can't be shown as stops.
+        <button type="button" id="grad-tostops">Replace it with stops</button></p>
+      <div id="grad-sel" class="subgroup"></div>
+      <div class="row">
+        <span>All stops</span>
+        <button type="button" id="grad-up" title="Move all stops up by a line (Shift: 8 lines)">&uarr; up</button>
+        <button type="button" id="grad-down" title="Move all stops down by a line (Shift: 8 lines)">&darr; down</button>
+        <button type="button" id="grad-simple" title="Replace the gradient with one from the top of the text area to the bottom">Two stops</button>
+        <button type="button" id="grad-revert">Use the gradient of the opened skin</button>
+      </div>
+    </details>
+
+    <details class="group" open>
+      <summary>Selection bar</summary>
+      <p class="note">The bar is drawn with color math: on each of its lines, a color is added to the
+        screen or subtracted from it, optionally halved (with add: the average). Select lines on the
+        left (Shift: a range, Ctrl: one more) and change them together.</p>
+      <div class="row">
+        <label for="bar-height">Height</label>
+        <input type="number" id="bar-height" min="1" max="16">
+        <label for="bar-offset">First line</label>
+        <input type="number" id="bar-offset" min="-16" max="16" title="relative to the top line of the text row">
+        <span class="tabs">
+          <label><input type="radio" name="bar-look" value="normal" checked> Normal</label>
+          <label><input type="radio" name="bar-look" value="active"> While editing a value</label>
+        </span>
+      </div>
+      <div class="bar-editor">
+        <div id="bar-strip" role="listbox" aria-multiselectable="true" aria-label="Lines of the bar"></div>
+        <div class="bar-controls">
+          <div id="bar-sel-label" class="note"></div>
+          <div class="row"><label>Color <button type="button" class="swatch" id="bar-color"></button></label></div>
+          <div class="row">
+            <label for="bar-op">Operation</label>
+            <select id="bar-op">
+              <option value="0">Add</option>
+              <option value="64">Add, halved</option>
+              <option value="128">Subtract</option>
+              <option value="192">Subtract, halved</option>
+              <option value="-1" hidden>(different)</option>
+            </select>
+          </div>
+          <div class="row">
+            <span>On</span>
+            <label title="The letters of the selected item"><input type="checkbox" id="bar-text"> text</label>
+            <label title="The background (gradient) behind it"><input type="checkbox" id="bar-bg"> background</label>
+            <label title="Sprites in palettes 4-7"><input type="checkbox" id="bar-spr"> sprites</label>
+          </div>
+          <div class="row">
+            <button type="button" id="bar-all">All lines</button>
+            <button type="button" id="bar-blend" title="The colors of the selected lines go from the first one's to the last one's">Blend</button>
+            <button type="button" id="bar-mirror" title="The lower half becomes the mirror image of the upper half">Mirror</button>
+            <button type="button" id="bar-copy">Copy to the other look</button>
+          </div>
+        </div>
+      </div>
+      <canvas id="bar-zoom" width="200" height="40" aria-label="The bar, enlarged"></canvas>
+      <div class="row">
+        <button type="button" id="bar-revert">Use the bar of the opened skin</button>
+      </div>
+    </details>
+
+    <details class="group" open>
+      <summary>Logo</summary>
+      <p class="note">Any picture the browser opens. The logo is 256 &times; 56 pixels: place the
+        picture in the frame (drag it, change its size), and its colors are reduced to the ones the
+        menu leaves free. Transparent pixels show the gradient.</p>
+      <div class="row">
+        <button type="button" id="logo-open">Open a picture&hellip;</button>
+        <input type="file" id="logo-file" accept="image/*" hidden>
+        <label><input type="checkbox" id="logo-sprites"> Keep the sprites (the paint drips of the built-in logo)</label>
+      </div>
+      <div id="logo-place" hidden>
+        <canvas id="logo-canvas" width="256" height="112" aria-label="The picture in the logo frame"></canvas>
+        <div class="row">
+          <label for="logo-zoom">Size</label>
+          <input type="range" id="logo-zoom" min="-500" max="300" step="1">
+          <span id="logo-zoom-val" class="c5"></span>
+          <button type="button" id="logo-fit" title="The whole picture in the frame">Fit</button>
+          <button type="button" id="logo-fill" title="The frame full of picture (cropped)">Fill</button>
+          <button type="button" id="logo-1to1" title="One picture pixel per screen pixel">100%</button>
+          <label title="Off: every logo pixel takes the nearest picture pixel (for pixel art)"><input type="checkbox" id="logo-smooth"> Smooth scaling</label>
+        </div>
+        <p class="note">Below the frame: the part of the picture that doesn't go into the logo
+          (later, the editor will be able to make sprites of it).</p>
+      </div>
+      <div class="row" id="logo-dither-row" hidden>
+        <label for="logo-dither">Dithering</label>
+        <select id="logo-dither" title="How the colors the logo can't have are made of the ones it has"></select>
+        <label for="logo-amount">Strength</label>
+        <input type="range" id="logo-amount" min="0" max="200" step="5">
+        <span id="logo-amount-val" class="c5"></span>
+      </div>
+      <p id="logo-info" class="note"></p>
+      <button type="button" id="logo-revert">Use the logo of the opened skin</button>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <p>The file format is described in <code>snes/skin-format.md</code> in the sd2snes sources. The
+    preview draws the screen as the SNES does, checked against the Mesen 2 emulator.</p>
+</footer>
+<script src="editor.js"></script>
+</body>
+</html>

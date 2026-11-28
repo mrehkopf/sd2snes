@@ -75,6 +75,7 @@ The menu applies the chunks in file order:
 | `CRSR` | Selection bar | 2 + 8 × height |
 | `OAMT` | Background sprites | 228 + 4 × sprites + ⌈sprites / 4⌉ + 32 × tiles |
 | `SCRL` | Scrolling background | 142 |
+| `EDIT` | Settings of the skin editor; the menu skips it | any |
 
 A skin with every asset at its maximum size is about 63.8 KB, within the 64 KB limit.
 
@@ -328,6 +329,17 @@ attributes (tile bit 8, palette, priority, flips). The tile is the first of a 4x
   one page, so at most 60 different blocks fit (12 + 3 × 16).
 - **Palette:** use sprite palettes 4-7 so that the selection bar lights up the background too.
 - **Priority:** 0, as for other pictures behind the text.
+
+### `EDIT`: settings of the skin editor
+
+The skin editor (`www/themes/skineditor`) keeps the settings that the assets don't show in this
+chunk, so that a skin opened again can be edited as it was made: the gradient's color stops with
+their curves, how the text outline and shade follow the fill, the logo's placement and dithering.
+The payload is UTF-8 JSON (`editor`, `version`, then the settings); the editor writes the chunk
+last. The menu has no handler for it and skips it like any other unknown chunk. The editor uses
+a setting only where it still makes the asset in the file, byte for byte, so a skin changed with
+another tool afterwards keeps what it shows. Other tools should leave the chunk alone or drop it,
+and not use the ID for anything else.
 
 ## Default skin
 
