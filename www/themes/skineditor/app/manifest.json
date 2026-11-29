@@ -1,0 +1,16 @@
+{
+  "name": "sd2snes Skin Editor",
+  "short_name": "Skin Editor",
+  "description": "Make skins for the sd2snes / FXPAK Pro menu.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1b1b22",
+  "theme_color": "#26233f",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

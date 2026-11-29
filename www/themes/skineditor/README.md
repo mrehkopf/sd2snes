@@ -12,8 +12,21 @@ build step: open `index.html`, from a web server or from a local folder.
 | `preview.js` | Draws the menu screen with a skin: the PPU setup of the menu, line by line with its HDMA tables |
 | `defaultskin.js` | The built-in skin (generated) |
 | `screens.js` | The menu screens of the preview (generated) |
+| `app/index.html`, `app/app.css`, `app/app.js` | The same editor as an app: one window, the preview always in view, the parts of the skin in tabs |
+| `app/manifest.json`, `app/sw.js`, `app/icon*` | For installing the app; the PNG icons are `icon.svg` rendered at 192 and 512 pixels, and for `icon-maskable-512.png` with the background over the whole square and the rest at 80% |
 
 `skinlib.js` and `preview.js` don't use the DOM, so they also run in node (`require`).
+
+The page and the app both run `editor.js`, so both have every element it uses, with the same IDs
+(a missing one stops it). They keep the work in the same browser storage: what was made in one
+opens in the other.
+
+The app also works from a local folder, but it can be installed only from a web server with
+HTTPS (or from `localhost`): in Chrome and Edge with the app's Install button (or the browser's
+install icon in the address bar), in Safari with File → Add to Dock. Installed, it runs in its own
+window and works without network: `sw.js` asks the server first, so a changed file shows at once,
+and answers from its copies when there is no answer. Its scope is the `app` folder, so it doesn't
+affect `index.html`.
 
 The editor writes its own settings into the skin as an `EDIT` chunk, which the menu skips
 (`snes/skin-format.md`): the gradient's stops and curves, how the text outline and shade follow

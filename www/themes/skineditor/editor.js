@@ -1,8 +1,10 @@
 /*
- * editor.js: the skin editor page (index.html). The skin library
- * (skinlib.js) and the preview (preview.js) do the work; this file keeps the
- * state of the page and connects the controls (with colorpicker.js and
- * gradientstrip.js).
+ * editor.js: the skin editor page (index.html, and app/index.html, the same
+ * editor as an app). The skin library (skinlib.js) and the preview
+ * (preview.js) do the work; this file keeps the state of the page and
+ * connects the controls (with colorpicker.js and gradientstrip.js). Both
+ * pages have all the elements it uses, with the same IDs. After each update
+ * it sends a 'skineditor:update' event to the document.
  *
  * State: the chunks of the opened skin (none: the built-in look) and the
  * assets the user changed. The skin file is these chunks with the changed
@@ -229,6 +231,7 @@
       fileInfo();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(save, 500);
+      document.dispatchEvent(new CustomEvent('skineditor:update'));
     }
     requestAnimationFrame(run);
     setTimeout(run, 100);
@@ -1097,6 +1100,10 @@
     cmp.addEventListener('touchstart', compareOn);
     ['mouseup', 'mouseleave', 'touchend', 'touchcancel'].forEach(function (t) { cmp.addEventListener(t, compareOff); });
     ColorPicker.setEyedropperSource($('preview'));
+    if (window.ResizeObserver) {
+      // the strip is as high as the preview, line for line
+      new ResizeObserver(function () { update(); }).observe($('preview'));
+    }
 
     $('new').addEventListener('click', function () {
       reset();

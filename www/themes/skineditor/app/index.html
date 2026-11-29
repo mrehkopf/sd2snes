@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skin Editor</title>
+<meta name="description" content="Make skins for the sd2snes / FXPAK Pro menu.">
+<meta name="theme-color" content="#26233f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+<script src="../skinlib.js"></script>
+<script src="../preview.js"></script>
+<script src="../defaultskin.js"></script>
+<script src="../screens.js"></script>
+<script src="../colorpicker.js"></script>
+<script src="../gradientstrip.js"></script>
+</head>
+<body>
+<header class="toolbar">
+  <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Skin Editor</span></div>
+  <div class="tb-group">
+    <button type="button" id="new" title="Start again from the built-in look">New</button>
+    <button type="button" id="open" title="Open a skin file (Ctrl+O)">Open&hellip;</button>
+    <input type="file" id="open-file" accept=".skin" hidden>
+    <input type="text" id="file-name" value="my.skin" spellcheck="false" aria-label="File name" title="File name of the skin">
+    <button type="button" id="download" class="primary" title="Download the skin file (Ctrl+S); copy it to /sd2snes/skins/ on the SD card">Save</button>
+  </div>
+  <div class="tb-spacer"></div>
+  <div class="tb-group">
+    <select id="screen" aria-label="Menu screen" title="The menu screen the preview shows"></select>
+    <label class="tb-check" title="Show the bar as it looks while a value is edited"><input type="checkbox" id="active-bar"> Editing a value</label>
+    <button type="button" id="compare" title="Hold to see the built-in look (or hold the B key)">Built-in</button>
+  </div>
+  <div class="tb-group">
+    <button type="button" id="install" hidden title="Install the editor as an app on this computer">Install</button>
+    <button type="button" id="help-toggle" aria-pressed="false" title="Show the explanations in the panels">?</button>
+  </div>
+</header>
+
+<main class="workspace">
+  <section id="preview-pane" class="stage" aria-label="Preview">
+    <div class="screen-row">
+      <canvas id="preview" width="512" height="224"></canvas>
+      <canvas id="grad-strip" tabindex="0" aria-label="Background gradient: color stops per screen line"></canvas>
+    </div>
+  </section>
+
+  <aside id="panel" class="inspector">
+    <nav class="tabbar" role="tablist" aria-label="Parts of the skin">
+      <button type="button" role="tab" id="tab-text" aria-controls="pane-text" data-key="1">Text</button>
+      <button type="button" role="tab" id="tab-grad" aria-controls="pane-grad" data-key="2">Gradient</button>
+      <button type="button" role="tab" id="tab-bar" aria-controls="pane-bar" data-key="3">Bar</button>
+      <button type="button" role="tab" id="tab-logo" aria-controls="pane-logo" data-key="4">Logo</button>
+    </nav>
+
+    <div class="pane" id="pane-text" role="tabpanel" aria-labelledby="tab-text">
+      <p class="note help">Each palette has a fill, an outline and a shade color. With "Auto", the outline
+        and the shade follow the fill: they are the fill mixed with the "toward" color, by the
+        contrast (the shade by a little over a quarter of it). The built-in colors are mixed toward
+        black at 80%.</p>
+      <div class="row">
+        <label for="text-contrast">Contrast</label>
+        <input type="range" id="text-contrast" min="0" max="100" step="1">
+        <span id="text-contrast-val" class="c5"></span>
+        <label>toward <button type="button" class="swatch" id="text-toward" title="The color the outline and shade are mixed toward"></button></label>
+      </div>
+      <table id="text-colors">
+        <thead><tr><th></th><th></th><th>Fill</th><th>Outline</th><th>Shade</th><th>Auto</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="pane-foot">
+        <button type="button" id="text-revert" title="Back to the text colors of the opened skin (or the built-in look)">Revert text colors</button>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-grad" role="tabpanel" aria-labelledby="tab-grad" hidden>
+      <p class="note help">The strip beside the preview shows the background color of every screen line.
+        Click it to add a color stop there; drag a stop to move it (with Shift: all stops); drag it
+        off to the side or press Delete to remove it; double-click it for its color.</p>
+      <p class="note hint">Click the strip beside the preview to add a stop; drag stops to move them.</p>
+      <p id="grad-custom" class="note" hidden>This skin's gradient changes other colors than the
+        background too, so it can't be shown as stops.
+        <button type="button" id="grad-tostops">Replace it with stops</button></p>
+      <div id="grad-sel" class="subgroup"></div>
+      <div class="row">
+        <span>All stops</span>
+        <button type="button" id="grad-up" title="Move all stops up by a line (Shift: 8 lines)">&uarr; Up</button>
+        <button type="button" id="grad-down" title="Move all stops down by a line (Shift: 8 lines)">&darr; Down</button>
+        <button type="button" id="grad-simple" title="Replace the gradient with one from the top of the text area to the bottom">Two stops</button>
+      </div>
+      <div class="pane-foot">
+        <button type="button" id="grad-revert" title="Back to the gradient of the opened skin (or the built-in look)">Revert gradient</button>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-bar" role="tabpanel" aria-labelledby="tab-bar" hidden>
+      <p class="note help">The bar is drawn with color math: on each of its lines, a color is added to the
+        screen or subtracted from it, optionally halved (with add: the average). Select lines on the
+        left (Shift: a range, Ctrl: one more) and change them together.</p>
+      <div class="segmented" role="radiogroup" aria-label="Look of the bar">
+        <label><input type="radio" name="bar-look" value="normal" checked><span>Normal</span></label>
+        <label><input type="radio" name="bar-look" value="active"><span>While editing a value</span></label>
+      </div>
+      <div class="row">
+        <label for="bar-height">Height</label>
+        <input type="number" id="bar-height" min="1" max="16">
+        <label for="bar-offset">First line</label>
+        <input type="number" id="bar-offset" min="-16" max="16" title="relative to the top line of the text row">
+      </div>
+      <div class="bar-editor">
+        <div id="bar-strip" role="listbox" aria-multiselectable="true" aria-label="Lines of the bar"></div>
+        <div class="bar-controls">
+          <div id="bar-sel-label" class="strong"></div>
+          <div class="row"><label>Color <button type="button" class="swatch" id="bar-color"></button></label></div>
+          <div class="row">
+            <label for="bar-op">Operation</label>
+            <select id="bar-op">
+              <option value="0">Add</option>
+              <option value="64">Add, halved</option>
+              <option value="128">Subtract</option>
+              <option value="192">Subtract, halved</option>
+              <option value="-1" hidden>(different)</option>
+            </select>
+          </div>
+          <div class="row">
+            <span>On</span>
+            <label title="The letters of the selected item"><input type="checkbox" id="bar-text"> text</label>
+            <label title="The background (gradient) behind it"><input type="checkbox" id="bar-bg"> background</label>
+            <label title="Sprites in palettes 4-7"><input type="checkbox" id="bar-spr"> sprites</label>
+          </div>
+          <div class="row">
+            <button type="button" id="bar-all">All lines</button>
+            <button type="button" id="bar-blend" title="The colors of the selected lines go from the first one's to the last one's">Blend</button>
+            <button type="button" id="bar-mirror" title="The lower half becomes the mirror image of the upper half">Mirror</button>
+            <button type="button" id="bar-copy" title="Copy these lines to the other look of the bar">Copy to other look</button>
+          </div>
+        </div>
+      </div>
+      <canvas id="bar-zoom" width="200" height="40" aria-label="The bar, enlarged"></canvas>
+      <div class="pane-foot">
+        <button type="button" id="bar-revert" title="Back to the bar of the opened skin (or the built-in look)">Revert bar</button>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-logo" role="tabpanel" aria-labelledby="tab-logo" hidden>
+      <p class="note help">Any picture the browser opens. The logo is 256 &times; 56 pixels: place the
+        picture in the frame (drag it, change its size), and its colors are reduced to the ones the
+        menu leaves free. Transparent pixels show the gradient. Below the frame: the part of the
+        picture that doesn't go into the logo (later, the editor will be able to make sprites of
+        it).</p>
+      <div class="row">
+        <button type="button" id="logo-open">Open a picture&hellip;</button>
+        <input type="file" id="logo-file" accept="image/*" hidden>
+        <label title="The paint drips of the built-in logo; keeping them leaves fewer colors for the logo"><input type="checkbox" id="logo-sprites"> Keep the sprites</label>
+      </div>
+      <div id="logo-place" hidden>
+        <canvas id="logo-canvas" width="256" height="112" aria-label="The picture in the logo frame"></canvas>
+        <div class="row">
+          <label for="logo-zoom">Size</label>
+          <input type="range" id="logo-zoom" min="-500" max="300" step="1">
+          <span id="logo-zoom-val" class="c5"></span>
+        </div>
+        <div class="row">
+          <button type="button" id="logo-fit" title="The whole picture in the frame">Fit</button>
+          <button type="button" id="logo-fill" title="The frame full of picture (cropped)">Fill</button>
+          <button type="button" id="logo-1to1" title="One picture pixel per screen pixel">100%</button>
+          <label title="Off: every logo pixel takes the nearest picture pixel (for pixel art)"><input type="checkbox" id="logo-smooth"> Smooth scaling</label>
+        </div>
+      </div>
+      <div class="row" id="logo-dither-row" hidden>
+        <label for="logo-dither">Dithering</label>
+        <select id="logo-dither" title="How the colors the logo can't have are made of the ones it has"></select>
+        <label for="logo-amount">Strength</label>
+        <input type="range" id="logo-amount" min="0" max="200" step="5">
+        <span id="logo-amount-val" class="c5"></span>
+      </div>
+      <p id="logo-info" class="note"></p>
+      <div class="pane-foot">
+        <button type="button" id="logo-revert" title="Back to the logo of the opened skin (or the built-in one)">Revert logo</button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer class="statusbar">
+  <span id="file-info" class="note"></span>
+  <span id="preview-note" class="note warn" hidden>The preview doesn't draw this skin's scrolling background (SCRL) yet; the menu shows it.</span>
+  <span class="sb-spacer"></span>
+  <button type="button" id="notes-toggle" class="sb-button" aria-expanded="false" aria-controls="notes-pop" hidden></button>
+  <div id="notes-pop" class="notes-pop" hidden>
+    <ul id="file-notes" class="notes"></ul>
+  </div>
+</footer>
+<script src="../editor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

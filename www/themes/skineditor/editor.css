@@ -23,6 +23,7 @@
   }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }      /* also where a class sets display */
 body {
   margin: 0;
   background: var(--bg);
