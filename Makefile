@@ -12,6 +12,9 @@ STMMCU := firmware.stm
 SAVESTATEPATH := savestate
 SAVESTATEFILES := savestate*.yml
 
+SKINPATH := skins
+SKINFILES := *.skin
+
 MENUPATH := snes
 MK2MENU := menu.bin
 MK3MENU := m3nu.bin
@@ -85,6 +88,10 @@ endif
 	cp $(MENUPATH)/$(MK3MENU) $(TARGET)
 ifneq ($(SAVESTATEPATH),)
 	cp $(SAVESTATEPATH)/$(SAVESTATEFILES) $(TARGET)
+endif
+ifneq ($(SKINPATH),)
+	mkdir -p $(TARGET)/skins
+	cp $(SKINPATH)/$(SKINFILES) $(TARGET)/skins
 endif
 	cd $(TARGETPARENT) && zip -r sd2snes_firmware_v$(CONFIG_VERSION).zip sd2snes
 

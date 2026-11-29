@@ -75,7 +75,7 @@
 
   // CGRAM: colors reserved for button graphics (skin-format.md), which a
   // skin must not write, and the free colors that logo colors from there
-  // move to. First these, in this order (the default skin of the new menu
+  // move to. First these, in this order (the built-in skin of the new menu
   // uses them): color 0 of the BG2 text palettes 1-7 and of the BG1 text
   // palettes 2-7, sprite palettes 2-3, color 0 of sprite palettes 4-7;
   // then any other color that neither text, the logo nor the sprites use.
@@ -350,7 +350,7 @@
   }
 
   // OAMT: the old 8x8 / 16x16 sprites, regrouped into 16x16 sprites (like
-  // menutest/skin/spr16.py, which made the default skin's sprites).
+  // menutest/skin/spr16.py, which made the built-in skin's sprites).
   // Returns the chunk and the CGRAM colors the sprites show.
   function convertSprites(rom, o, notes) {
     var oamL = o.oam_data_l ? bytes(rom, o.oam_data_l, 4 * OAM_ENTRIES, 'oam_data_l')

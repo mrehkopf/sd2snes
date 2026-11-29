@@ -2,7 +2,7 @@
 ;
 ; The file format is described in skin-format.md. A skin is a sequence of
 ; chunks ("SNS", version, ID, length, payload), each replacing one asset of
-; the default skin (skin/default.asm, applied first). walk_skin applies them;
+; the built-in skin (skin/default.asm, applied first). walk_skin applies them;
 ; chunks with an unknown ID or version, or with the wrong payload size for
 ; their asset, are skipped. The MCU loads the skin file (smaller than
 ; 64 KB) to SKIN_ADDR, followed by a zero word or the end of the bank.
@@ -50,7 +50,7 @@ SBG_PARKED      = 224 << 8      ; X and Y of an OAM entry below the screen
         .cerror SBG_FIRST % 4 != 0, "the high table bits of the background must start on a byte"
         .cerror SBG_FIRST + SBG_SPRITES > OAMT_MAX_SPRITES, "the background must leave the menu's sprites alone"
 
-; header of a chunk of the default skin; the payload ends at "chunk_end"
+; header of a chunk of the built-in skin; the payload ends at "chunk_end"
 ; in the block of the chunk
 skin_chunk .segment id
   .text "SNS"
@@ -449,7 +449,7 @@ clear_oam:
   plp
   rts
 
-; apply the default skin, then the skin from the SD card (unless skin_skip)
+; apply the built-in skin, then the skin from the SD card (unless skin_skip)
 ; NMI must be off and the screen in forced blank
 apply_skin:
   php

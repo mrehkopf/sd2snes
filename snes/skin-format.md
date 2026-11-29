@@ -13,7 +13,10 @@ bar and background sprites. This document describes version 1 of the file format
   does a skin put to use; the file browser stays where it was. "Use the built-in skin" switches
   back to the original look.
 - The choice is stored as `SkinName` in `/sd2snes/config.yml`: a file name in `/sd2snes/skins/`,
-  or a full path starting with `/`. Empty (`SkinName: ""`, the default) means the built-in look.
+  or a full path starting with `/`. Empty (`SkinName: ""`) means the built-in look. Without the
+  key (a new card, or a `config.yml` from an older firmware) the menu uses `Night.skin`, one of the
+  skins that come with the firmware (see "Skins in the release"). If the file is missing, the menu
+  shows the built-in look.
 - Two other kinds of files work as skins too; the file browser lists them like skin files
   (`.bin` and `.thm`, anywhere on the card), and the firmware converts them into a skin
   (`src/skinconv.c`) every time it loads them:
@@ -42,7 +45,7 @@ bar and background sprites. This document describes version 1 of the file format
 ## Structure
 
 A skin is a sequence of chunks. Each chunk replaces one asset of the built-in look, so a skin only
-needs the assets it changes. The built-in look is itself a skin (see "Default skin"), applied
+needs the assets it changes. The built-in look is itself a skin (see "Built-in skin"), applied
 before the skin file.
 
 Chunk header (12 bytes, little endian):
@@ -199,7 +202,7 @@ of its BG1 palette (color 0 is transparent):
 
 Palettes 2 and 3 keep text colors 1-3, so their buttons use colors 4-15 only. The "Buttons" setting
 in the menu (Configuration → Skin; `ButtonStyle` in config.yml) chooses between characters 0-3 and
-4-7 for A, B, X and Y. The default skin has the buttons in their own `FONT` chunk (characters
+4-7 for A, B, X and Y. The built-in skin has the buttons in their own `FONT` chunk (characters
 0-15) and `CGEN` chunks, so a skin can replace the text font without them.
 
 ### `LOGO`: logo
@@ -341,7 +344,7 @@ a setting only where it still makes the asset in the file, byte for byte, so a s
 another tool afterwards keeps what it shows. Other tools should leave the chunk alone or drop it,
 and not use the ID for anything else.
 
-## Default skin
+## Built-in skin
 
 The built-in look is a skin in this format, embedded in the menu ROM (`menu.bin`/`m3nu.bin`) at
 file offset `$10000` and followed by 12 zero bytes. Tools can read it as a starting point for new
@@ -351,3 +354,21 @@ drips below the logo: 11 16x16 sprites in palettes 4-7, page 0 on every line).
 The sources are in `snes/skin/`: `default.asm` with the chunks, and the binary graphics `font.chr`,
 `logo.chr` and `logospr.chr` in the payload formats above. The menu code that applies skins is in
 `snes/skin.asm`.
+
+## Skins in the release
+
+The release puts four skin files into `/sd2snes/skins/`: `Night.skin` (the default),
+`NorthSky.skin`, `Teal.skin` and `Dusk.skin`. They go on top of the built-in look like any other skin
+file and change the background gradient, the selection bar and the colors behind the logo, and add a
+scrolling background (`SCRL`). Night and NorthSky show the sky of a January evening in the northern
+hemisphere, with the stars of the Yale Bright Star Catalogue at their positions: Night faces south
+(the winter sky around Orion, drifting west), NorthSky faces north (Polaris between the Big Dipper
+and Cassiopeia). Teal and Dusk have specks. The logo, the font, the buttons and the paint drips stay; as their
+`OAMT` replaces the built-in sprites, it carries the drips along.
+
+They are made by `skins/mkskins.py` (Python 3, no other packages) from the built-in skin's sources
+and the star tables in the script, and written next to it. The `.skin` files are tracked, so the
+build doesn't need Python. The
+script's header lists the rules the skins keep: their colors are in sprite palette entries the
+drips leave free, the sprite page never changes, and no line has more sprite tiles than the PPU
+draws.

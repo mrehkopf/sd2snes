@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert the font for the menu's default skin.
+"""Convert the font for the menu's built-in skin.
 
     font.py <font.png>
 

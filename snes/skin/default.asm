@@ -1,4 +1,4 @@
-; the default skin, in the skin file format (see skin-format.md): one chunk
+; the built-in skin, in the skin file format (see skin-format.md): one chunk
 ; per asset
 
 ; gradient lines: count lines of one background color (color 0)

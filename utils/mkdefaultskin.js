@@ -3,7 +3,7 @@
  * utils/mkdefaultskin.js <menu.bin> > www/themes/skineditor/defaultskin.js
  *
  * Writes defaultskin.js, the built-in skin of a menu ROM with skin support
- * (v1.12.0 and later; snes/skin-format.md, "Default skin"): its chunks from
+ * (v1.12.0 and later; snes/skin-format.md, "Built-in skin"): its chunks from
  * file offset $10000 on, up to the first header without "SNS". The skin
  * editor starts from it and applies it before a skin, as the menu does.
  */
