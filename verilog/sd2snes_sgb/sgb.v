@@ -532,7 +532,7 @@ always @(posedge CLK) begin
             mbc_reg_ram_r <= ROM_BUS_WRDATA[7:0];
           end
           1: begin
-            if (MAPPER[`MAPPER_ID] == 3) begin
+            if (MAPPER[`MAPPER_ID] == 5 && ~MAPPER[`MAPPER_EX]) begin
               if (CPU_SYS_ADDR[12]) mbc_reg_rom_bank_upper_r <= ROM_BUS_WRDATA[0]; else mbc_reg_rom_bank_r[7:0] <= ROM_BUS_WRDATA[7:0];
             end
             else begin
