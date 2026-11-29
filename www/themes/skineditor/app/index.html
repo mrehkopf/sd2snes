@@ -21,11 +21,19 @@
 <header class="toolbar">
   <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Skin Editor</span></div>
   <div class="tb-group">
-    <button type="button" id="new" title="Start again from the built-in look">New</button>
-    <button type="button" id="open" title="Open a skin file (Ctrl+O)">Open&hellip;</button>
+    <button type="button" id="new" title="Start again from the built-in look (Undo brings the work back)">New</button>
+    <button type="button" id="file-open" title="Open a skin file (Ctrl+O)">Open&hellip;</button>
     <input type="file" id="open-file" accept=".skin" hidden>
-    <input type="text" id="file-name" value="my.skin" spellcheck="false" aria-label="File name" title="File name of the skin">
-    <button type="button" id="download" class="primary" title="Download the skin file (Ctrl+S); copy it to /sd2snes/skins/ on the SD card">Save</button>
+    <span class="name-box">
+      <input type="text" id="file-name" value="my.skin" spellcheck="false" aria-label="File name" title="File name of the skin">
+      <span id="changed-mark" title="Changed since it was opened or saved" hidden>&#9679;</span>
+    </span>
+    <button type="button" id="file-save" class="primary" title="Save the skin file (Ctrl+S)">Save</button>
+    <button type="button" id="file-saveas" title="Save the skin file under another name or in another folder (Ctrl+Shift+S)" hidden>Save as&hellip;</button>
+  </div>
+  <div class="tb-group">
+    <button type="button" id="undo" class="icon" title="Undo (Ctrl+Z)" aria-label="Undo">&#8630;</button>
+    <button type="button" id="redo" class="icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">&#8631;</button>
   </div>
   <div class="tb-spacer"></div>
   <div class="tb-group">

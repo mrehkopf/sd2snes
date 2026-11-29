@@ -3,8 +3,9 @@
  * editor as an app). The skin library (skinlib.js) and the preview
  * (preview.js) do the work; this file keeps the state of the page and
  * connects the controls (with colorpicker.js and gradientstrip.js). Both
- * pages have all the elements it uses, with the same IDs. After each update
- * it sends a 'skineditor:update' event to the document.
+ * pages have all the elements it uses, with the same IDs, except the ones
+ * looked up with opt(). After each update it sends a 'skineditor:update'
+ * event to the document; window.SkinEditor (at the end) is for the app.
  *
  * State: the chunks of the opened skin (none: the built-in look) and the
  * assets the user changed. The skin file is these chunks with the changed
@@ -28,6 +29,7 @@
   var SAMPLE = 'Abc 123/';
 
   function $(id) { return document.getElementById(id); }
+  function opt(id) { return document.getElementById(id); }    // only some pages have it
   function el(tag, attrs, text) {
     var e = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) {
@@ -79,6 +81,16 @@
   var logoTimer = null;
   var view = { screen: 0, active: false, compare: false, barLook: 0 };
 
+  // A document is what New or Open starts: an ID (so that a page can keep
+  // things that belong to it, like the app's file handle), the file it was
+  // opened from or saved to (handle, if the page can write files), and the
+  // skin file as it was last opened or saved (saved: for "changed since").
+  // It is shared by every undo step of that document, so saving it once
+  // counts for all of them.
+  function newDoc(handle) {
+    return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), handle: handle || null, saved: null };
+  }
+
   function reset(name, chunks) {
     state = {
       name: name || 'my.skin',
@@ -90,13 +102,14 @@
       grad: null,               // changed gradient: stops, or null
       bar: null,                // changed selection bar, or null
       logo: null,               // new logo, see openPicture()
-      logoHint: null            // the logo settings an opened skin was saved with
+      logoHint: null,           // the logo settings an opened skin was saved with
+      doc: newDoc(null)         // the document: see newDoc()
     };
     $('file-name').value = state.name;
     barSel = [0];
     gradSel = -1;
     strip.selected = -1;
-    clearTimeout(logoTimer);
+    logoCancel();
   }
 
   // the opened skin without the user's changes
@@ -231,7 +244,8 @@
       fileInfo();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(save, 500);
-      document.dispatchEvent(new CustomEvent('skineditor:update'));
+      settle();
+      notify();
     }
     requestAnimationFrame(run);
     setTimeout(run, 100);
@@ -266,6 +280,14 @@
     $('preview-note').hidden = !cur.m.sbg;
   }
 
+  // tell the page: the skin was drawn again (detail.changed: it differs from
+  // the file as it was opened or saved)
+  function notify() {
+    document.dispatchEvent(new CustomEvent('skineditor:update', {
+      detail: { changed: !same(cur.bytes, state.doc.saved) }
+    }));
+  }
+
   function notes(list) {
     var ul = $('file-notes');
     ul.innerHTML = '';
@@ -298,6 +320,7 @@
         grad: state.grad,
         bar: state.bar,
         logoHint: state.logoHint,
+        doc: { id: state.doc.id, saved: state.doc.saved ? b64(state.doc.saved) : null },
         logo: lg && lg.rgba ? { keepSprites: lg.keepSprites, place: lg.place, rgba: b64(lg.rgba), dither: lg.dither,
                      src: withPicture && lg.src && lg.src.length < MAX_SOURCE ? lg.src : null } : null
       }));
@@ -319,6 +342,10 @@
       state.grad = d.grad;
       state.bar = d.bar;
       state.logoHint = d.logoHint || null;
+      if (d.doc && d.doc.id) {
+        state.doc.id = d.doc.id;
+        state.doc.saved = d.doc.saved ? unb64(d.doc.saved) : null;
+      }
       if (d.logo) {
         state.logo = { keepSprites: d.logo.keepSprites, place: d.logo.place, rgba: unb64(d.logo.rgba),
                        dither: d.logo.dither || { dither: 'none', amount: 1 },
@@ -330,6 +357,12 @@
           img.onload = function () {
             if (state.logo && state.logo.src === d.logo.src) {
               state.logo.levels = pictureLevels(img);
+              // the undo steps from before have the picture too
+              steps.forEach(function (s) {
+                if (s.logo && s.logo.src === d.logo.src && !s.logo.levels) {
+                  s.logo.levels = state.logo.levels;
+                }
+              });
               refreshLogo();
             }
           };
@@ -337,10 +370,133 @@
         }
       }
       refreshAll();
+      if (!state.doc.saved) {
+        state.doc.saved = cur.bytes;    // kept by an older version: as it is
+      }
       return true;
     } catch (e) {
       return false;
     }
+  }
+
+  // ---------------------------------------------------------------------
+  // undo and redo: a copy of the state after each change. A change is
+  // taken when nothing has changed for SETTLE ms, no pointer is down and the
+  // color picker is closed, so a drag, a slider move or a color picked
+  // counts once. New and Open are steps too; their documents (state.doc)
+  // come back with them.
+
+  var SETTLE = 400, MAX_STEPS = 100;
+  var steps = [], hpos = -1, settleTimer = null, pointerDown = false;
+
+  function copyLogo(lg) {
+    if (!lg) {
+      return null;
+    }
+    var c = {};
+    Object.keys(lg).forEach(function (k) { c[k] = lg[k]; });
+    c.place = clone(lg.place);      // changed in place; the rest is replaced
+    c.dither = clone(lg.dither);
+    return c;
+  }
+  function snapshot() {
+    return {
+      name: $('file-name').value,
+      doc: state.doc,
+      base: state.base,
+      cgram: state.cgram ? new Uint16Array(state.cgram) : null,
+      textAuto: state.textAuto ? state.textAuto.slice() : null,
+      textMix: clone(state.textMix),
+      grad: state.grad ? clone(state.grad) : null,
+      bar: state.bar ? clone(state.bar) : null,
+      logo: copyLogo(state.logo),
+      logoHint: state.logoHint
+    };
+  }
+  function json(x) { return JSON.stringify(x); }
+  function sameSnapshot(a, b) {
+    var la = a.logo, lb = b.logo;
+    return a.doc === b.doc && a.base === b.base && a.logoHint === b.logoHint &&
+      (a.cgram ? same(a.cgram, b.cgram) : !b.cgram) &&
+      json(a.textAuto) === json(b.textAuto) && json(a.textMix) === json(b.textMix) &&
+      json(a.grad) === json(b.grad) && json(a.bar) === json(b.bar) &&
+      (!la ? !lb : !!lb && la.src === lb.src && la.levels === lb.levels && (la.levels || la.rgba === lb.rgba) &&
+        la.keepSprites === lb.keepSprites && json(la.place) === json(lb.place) && json(la.dither) === json(lb.dither));
+  }
+  // take the state as a step if it changed
+  function commit() {
+    clearTimeout(settleTimer);
+    settleTimer = null;
+    logoNow();                  // the logo to its settings first
+    var s = snapshot();
+    if (hpos < 0 || !sameSnapshot(s, steps[hpos])) {
+      steps.length = hpos + 1;
+      steps.push(s);
+      if (steps.length > MAX_STEPS) {
+        steps.shift();
+      }
+      hpos = steps.length - 1;
+    }
+    undoButtons();
+  }
+  // a click, a changed control or a new drag starts a new step: the change
+  // before it is taken first, before the handlers change the state (not
+  // inside the color picker: picking a color is one step)
+  function flush() {
+    if ((settleTimer || logoWork) && !ColorPicker.isOpen()) {
+      commit();
+    }
+  }
+  function settle() {
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(function wait() {
+      if (pointerDown || ColorPicker.isOpen()) {
+        settleTimer = setTimeout(wait, SETTLE);
+      } else {
+        commit();
+      }
+    }, SETTLE);
+  }
+  function restoreStep(s) {
+    logoCancel();
+    if (s.doc !== state.doc) {
+      $('file-name').value = s.name;
+      notes([]);
+    }
+    state.doc = s.doc;
+    state.base = s.base;
+    state.cgram = s.cgram ? new Uint16Array(s.cgram) : null;
+    state.textAuto = s.textAuto ? s.textAuto.slice() : null;
+    state.textMix = clone(s.textMix);
+    state.grad = s.grad ? clone(s.grad) : null;
+    state.bar = s.bar ? clone(s.bar) : null;
+    state.logo = copyLogo(s.logo);
+    state.logoHint = s.logoHint;
+    gradSel = -1;
+    strip.selected = -1;
+    barSel = [0];
+    refreshAll();
+    undoButtons();
+  }
+  function undo() {
+    ColorPicker.close(true);
+    commit();                   // a change not taken yet is the step undone
+    if (hpos > 0) {
+      hpos--;
+      restoreStep(steps[hpos]);
+    }
+  }
+  function redo() {
+    ColorPicker.close(true);
+    commit();
+    if (hpos < steps.length - 1) {
+      hpos++;
+      restoreStep(steps[hpos]);
+    }
+  }
+  function undoButtons() {
+    $('undo').disabled = hpos <= 0;
+    $('redo').disabled = hpos >= steps.length - 1;
   }
 
   // ---------------------------------------------------------------------
@@ -374,6 +530,10 @@
   // open the picker for a swatch button: get() the color, set(c) while
   // picking, done() after
   function pick(btn, get, set, done) {
+    if (ColorPicker.isOpen()) {
+      ColorPicker.close(true);  // the color picked before is a step of its own
+    }
+    flush();
     ColorPicker.open(btn, get(), {
       skinColors: skinColors(),
       onInput: function (c) {
@@ -812,8 +972,7 @@
   }
   function placeChanged(now) {
     drawPlacement();
-    clearTimeout(logoTimer);
-    logoTimer = setTimeout(function () {
+    logoLater(function () {
       if (!state.logo || !state.logo.levels) {
         return;                 // gone meanwhile (reverted, new skin)
       }
@@ -822,6 +981,27 @@
       refreshLogoInfo();
       update();
     }, now ? 0 : 150);
+  }
+  // the logo made again from changed settings, a little later (while a
+  // drag or a slider goes on, not for every step of it); an undo step is
+  // only taken once it is done (commit runs it at once)
+  var logoWork = null;
+  function logoLater(fn, ms) {
+    clearTimeout(logoTimer);
+    logoWork = fn;
+    logoTimer = setTimeout(logoNow, ms);
+  }
+  function logoNow() {
+    clearTimeout(logoTimer);
+    var fn = logoWork;
+    logoWork = null;
+    if (fn) {
+      fn();
+    }
+  }
+  function logoCancel() {
+    clearTimeout(logoTimer);
+    logoWork = null;
   }
   function fitPlace(mode) {
     var lg = state.logo, w = lg.levels[0].w, h = lg.levels[0].h;
@@ -983,12 +1163,10 @@
       state.logo.dither.dither = $('logo-dither').value;
       dithered();
     });
-    var ditherTimer = null;
     $('logo-amount').addEventListener('input', function () {
       state.logo.dither.amount = +$('logo-amount').value / 100;
       $('logo-amount-val').textContent = $('logo-amount').value + '%';
-      clearTimeout(ditherTimer);
-      ditherTimer = setTimeout(function () {
+      logoLater(function () {
         if (state.logo) {
           dithered();
         }
@@ -999,16 +1177,20 @@
   // ---------------------------------------------------------------------
   // opening a skin
 
-  function openBytes(bytes, name) {
+  // a new document from a skin file (handle: the file to save it to, where
+  // the page can write files); false if it isn't a skin
+  function openBytes(bytes, name, handle) {
     var p = L.parse(bytes);
     if (!p.chunks.length) {
       notes([{ warn: true, text: name + ' is not a skin file: it doesn\'t start with a chunk ("SNS").' }]);
-      return;
+      return false;
     }
+    commit();                   // the work before is a step to come back to
     var settings = L.readEdit(p.chunks);
     reset(name, p.chunks.filter(function (c) { return c.id !== L.EDIT_ID; }).map(function (c) {
       return { id: c.id, version: c.version, payload: new Uint8Array(c.payload) };
     }));
+    state.doc.handle = handle || null;
     var report = L.apply(L.machine(), bytes);
     var n = [{ text: 'Opened ' + name + ': ' + p.chunks.length + ' chunks' + (settings ? ', with the editor\'s settings.' : '.') }];
     if (settings) {
@@ -1025,6 +1207,24 @@
     }
     notes(n);
     refreshAll();
+    state.doc.saved = cur.bytes;        // as the editor writes it
+    commit();
+    return true;
+  }
+
+  // the file name for saving
+  function fileName() {
+    var name = $('file-name').value.replace(/^.*[\/\\]/, '').trim() || 'my.skin';
+    return /\.skin$/i.test(name) ? name : name + '.skin';
+  }
+  function download() {
+    evaluate();
+    var url = URL.createObjectURL(new Blob([cur.bytes], { type: 'application/octet-stream' }));
+    var a = el('a', { href: url, download: fileName() });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
   // the settings of an opened skin's EDIT chunk, each only where it makes
@@ -1106,11 +1306,16 @@
     }
 
     $('new').addEventListener('click', function () {
+      commit();
       reset();
       notes([]);
       refreshAll();
+      state.doc.saved = cur.bytes;
+      commit();
     });
-    $('open').addEventListener('click', function () { $('open-file').click(); });
+    if (opt('open')) {
+      opt('open').addEventListener('click', function () { $('open-file').click(); });
+    }
     $('open-file').addEventListener('change', function () {
       var f = $('open-file').files[0];
       if (!f) {
@@ -1123,18 +1328,36 @@
     });
     $('file-name').addEventListener('change', save);
     window.addEventListener('pagehide', save);
-    $('download').addEventListener('click', function () {
-      evaluate();
-      var name = $('file-name').value.replace(/^.*[\/\\]/, '').trim() || 'my.skin';
-      if (!/\.skin$/i.test(name)) {
-        name += '.skin';
+    if (opt('download')) {
+      opt('download').addEventListener('click', download);
+    }
+
+    // undo, redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y; text fields keep their own)
+    $('undo').addEventListener('click', undo);
+    $('redo').addEventListener('click', redo);
+    document.addEventListener('keydown', function (e) {
+      var t = e.target;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey ||
+          t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' && /^(text|number|search)$/.test(t.type))) {
+        return;
       }
-      var url = URL.createObjectURL(new Blob([cur.bytes], { type: 'application/octet-stream' }));
-      var a = el('a', { href: url, download: name });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      var k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if (k === 'y' || k === 'z') {
+        e.preventDefault();
+        redo();
+      }
+    });
+    document.addEventListener('click', flush, true);
+    document.addEventListener('change', flush, true);
+    document.addEventListener('pointerdown', function () {
+      flush();
+      pointerDown = true;
+    }, true);
+    ['pointerup', 'pointercancel'].forEach(function (t) {
+      window.addEventListener(t, function () { pointerDown = false; }, true);
     });
 
     // text colors
@@ -1293,8 +1516,25 @@
     reset();
     if (!restore()) {
       refreshAll();
+      state.doc.saved = cur.bytes;
     }
+    commit();
   }
 
   init();
+
+  // for the app (app/app.js): its own file handling and window title
+  window.SkinEditor = {
+    bytes: function () { evaluate(); return cur.bytes; },   // the skin file as it is now
+    name: fileName,
+    setName: function (n) { $('file-name').value = n; save(); },
+    open: openBytes,            // (bytes, name, handle): false if not a skin
+    doc: function () { return state.doc; },
+    saved: function (bytes) {   // the document was written as bytes
+      state.doc.saved = bytes;
+      save();
+      notify();
+    },
+    download: download
+  };
 })();

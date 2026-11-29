@@ -91,7 +91,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .tb-group { display: flex; align-items: center; gap: 6px; }
 .tb-spacer { flex: 1; }
 .tb-check { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-#file-name { width: 11em; }
+.name-box { position: relative; display: inline-flex; align-items: center; }
+#file-name { width: 11em; padding-right: 18px; }
+#changed-mark { position: absolute; right: 6px; color: var(--accent); font-size: 11px; pointer-events: auto; }
+button.icon { width: 32px; padding: 3px 0; font-size: 15px; line-height: 1.2; }
 #compare:active, #compare.held { background: var(--accent); color: var(--accent-fg); }
 #help-toggle { width: 30px; padding: 4px 0; font-weight: 600; }
 #help-toggle[aria-pressed=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }

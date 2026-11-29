@@ -18,8 +18,17 @@ build step: open `index.html`, from a web server or from a local folder.
 `skinlib.js` and `preview.js` don't use the DOM, so they also run in node (`require`).
 
 The page and the app both run `editor.js`, so both have every element it uses, with the same IDs
-(a missing one stops it). They keep the work in the same browser storage: what was made in one
-opens in the other.
+(a missing one stops it; the few that only one page has are looked up with `opt()`). They keep
+the work in the same browser storage: what was made in one opens in the other. `editor.js` also
+keeps the undo steps (in memory: a reload starts without them): a step is taken when nothing has
+changed for a moment, no pointer is down and the color picker is closed, and before each click or
+changed control, so a drag or a color picked is one step. New and Open are steps too.
+
+Where the browser can write files (Chrome, Edge), the app opens a skin as a file and saves it back
+to the same file; Save as, or a changed file name, asks where. It keeps the file of the last
+documents in IndexedDB, so Save still writes to it after a restart (the browser may ask for
+permission again), and the installed app opens `.skin` files given to it (`file_handlers` in
+`manifest.json`). Elsewhere, Open reads a file and Save downloads it, as on the page.
 
 The app also works from a local folder, but it can be installed only from a web server with
 HTTPS (or from `localhost`): in Chrome and Edge with the app's Install button (or the browser's

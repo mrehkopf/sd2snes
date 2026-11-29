@@ -1,8 +1,9 @@
 /*
  * app.js: what makes the skin editor (../editor.js, which does all the
- * editing) an app: the panel's tabs, keyboard shortcuts, the notes in the
- * status bar, the window title, and installing (manifest.json; sw.js keeps
- * the files for when there is no network).
+ * editing, and undo) an app: the panel's tabs, opening and saving files in
+ * place, keyboard shortcuts, the notes in the status bar, the window title,
+ * and installing (manifest.json; sw.js keeps the files for when there is no
+ * network).
  */
 (function () {
   'use strict';
@@ -70,7 +71,191 @@
   setHelp(!!load().help);
 
   // ---------------------------------------------------------------------
-  // keyboard: Ctrl+O open, Ctrl+S save, 1-4 tabs, hold B for the built-in look
+  // files: where the browser can write files (Chrome, Edge), Open keeps the
+  // file and Save writes to it; elsewhere, Open reads a file and Save
+  // downloads it. The file of the document is kept (IndexedDB) for the next
+  // start; the installed app also opens .skin files given to it (file_handlers
+  // in manifest.json).
+
+  var ED = window.SkinEditor;
+  function canWrite() { return !!(window.showOpenFilePicker && window.showSaveFilePicker); }
+  var TYPES = [{ description: 'Menu skins', accept: { 'application/octet-stream': ['.skin'] } }];
+  var busy = false;
+
+  function report(text) {
+    var ul = $('file-notes');
+    ul.innerHTML = '';
+    var li = document.createElement('li');
+    li.className = 'warn';
+    li.textContent = text;
+    ul.appendChild(li);
+  }
+  function aborted(e) { return e && e.name === 'AbortError'; }
+
+  // the handles of the last documents, by document ID
+  function handles(mode, fn) {
+    return new Promise(function (resolve) {
+      var rq;
+      try {
+        rq = indexedDB.open('sd2snes-skineditor-app', 1);
+      } catch (e) {
+        resolve(null);
+        return;
+      }
+      rq.onupgradeneeded = function () { rq.result.createObjectStore('files'); };
+      rq.onerror = function () { resolve(null); };
+      rq.onsuccess = function () {
+        var db = rq.result;
+        try {
+          var tx = db.transaction('files', mode);
+          var r = fn(tx.objectStore('files'));
+          tx.oncomplete = function () { db.close(); resolve(r && r.result); };
+          tx.onerror = tx.onabort = function () { db.close(); resolve(null); };
+        } catch (e) {
+          db.close();
+          resolve(null);
+        }
+      };
+    });
+  }
+  function keepHandle() {
+    var doc = ED.doc();
+    if (!doc.handle) {
+      return;
+    }
+    handles('readwrite', function (st) {
+      st.put({ handle: doc.handle, time: Date.now() }, doc.id);
+      // the last 20 documents are enough
+      var keys = st.getAllKeys();
+      var all = st.getAll();
+      all.onsuccess = function () {
+        var recs = all.result.map(function (r, i) { return { key: keys.result[i], time: r.time }; });
+        recs.sort(function (a, b) { return b.time - a.time; });
+        recs.slice(20).forEach(function (r) { st.delete(r.key); });
+      };
+    });
+  }
+  var looked = {};              // documents whose file was looked for
+  function findHandle() {
+    var doc = ED.doc();
+    if (!canWrite() || doc.handle || looked[doc.id]) {
+      return;
+    }
+    looked[doc.id] = true;
+    handles('readonly', function (st) { return st.get(doc.id); }).then(function (r) {
+      if (r && r.handle && ED.doc() === doc) {
+        doc.handle = r.handle;
+        fileButtons();
+      }
+    });
+  }
+
+  function openHandle(h) {
+    return h.getFile().then(function (f) {
+      return f.arrayBuffer().then(function (buf) {
+        if (ED.open(new Uint8Array(buf), f.name, canWrite() ? h : null)) {
+          keepHandle();
+        }
+      });
+    });
+  }
+  function openFile() {
+    if (busy) {
+      return;
+    }
+    if (!canWrite()) {
+      $('open-file').click();       // editor.js reads it
+      return;
+    }
+    busy = true;
+    window.showOpenFilePicker({ types: TYPES, id: 'skins' }).then(function (hs) {
+      return openHandle(hs[0]);
+    }).catch(function (e) {
+      if (!aborted(e)) {
+        report('The file can\'t be opened: ' + e.message);
+      }
+    }).then(function () { busy = false; });
+  }
+
+  function writable(h) {
+    var o = { mode: 'readwrite' };
+    return h.queryPermission(o).then(function (p) {
+      return p === 'granted' || h.requestPermission(o).then(function (q) { return q === 'granted'; });
+    });
+  }
+  // save: to the document's file if it has one with this name, else asking
+  // where (as: always asking)
+  function saveFile(as) {
+    if (busy) {
+      return;
+    }
+    var bytes = ED.bytes();
+    var name = ED.name();
+    if (!canWrite()) {
+      ED.download();
+      ED.saved(bytes);
+      return;
+    }
+    var doc = ED.doc();
+    var h = !as && doc.handle && doc.handle.name === name ? doc.handle : null;
+    busy = true;
+    (h ? writable(h).then(function (ok) {
+      if (!ok) {
+        throw new Error('the browser wasn\'t allowed to write ' + name + '.');
+      }
+      return h;
+    }) : window.showSaveFilePicker({ suggestedName: name, types: TYPES, id: 'skins' })).then(function (fh) {
+      return fh.createWritable().then(function (w) {
+        return w.write(bytes).then(function () { return w.close(); });
+      }).then(function () {
+        if (ED.doc() === doc) {
+          doc.handle = fh;
+          if (fh.name !== $('file-name').value) {
+            ED.setName(fh.name);
+          }
+          ED.saved(bytes);
+          keepHandle();
+        }
+      });
+    }).catch(function (e) {
+      if (!aborted(e)) {
+        report('The skin wasn\'t saved: ' + e.message);
+      }
+    }).then(function () {
+      busy = false;
+      fileButtons();
+    });
+  }
+
+  function fileButtons() {
+    var doc = ED.doc();
+    var name = ED.name();
+    var inPlace = canWrite() && doc.handle && doc.handle.name === name;
+    $('file-save').title = !canWrite() ? 'Download the skin file (Ctrl+S); copy it to /sd2snes/skins/ on the SD card' :
+      inPlace ? 'Save to ' + doc.handle.name + ' (Ctrl+S)' : 'Save the skin file: choose where (Ctrl+S)';
+    $('file-saveas').hidden = !canWrite();
+  }
+
+  $('file-open').addEventListener('click', openFile);
+  $('file-save').addEventListener('click', function () { saveFile(false); });
+  $('file-saveas').addEventListener('click', function () { saveFile(true); });
+  $('file-name').addEventListener('input', fileButtons);
+  $('new').addEventListener('click', fileButtons);
+  if ('launchQueue' in window) {
+    window.launchQueue.setConsumer(function (params) {
+      if (params.files && params.files.length) {
+        openHandle(params.files[0]).catch(function (e) {
+          report('The file can\'t be opened: ' + e.message);
+        });
+      }
+    });
+  }
+  findHandle();
+  fileButtons();
+
+  // ---------------------------------------------------------------------
+  // keyboard: Ctrl+O open, Ctrl+S save (Ctrl+Shift+S: save as), 1-4 tabs,
+  // hold B for the built-in look; Ctrl+Z / Ctrl+Y are in editor.js
 
   function typing(e) {
     var t = e.target;
@@ -83,10 +268,10 @@
     var mod = e.ctrlKey || e.metaKey;
     if (mod && !e.altKey && (e.key === 'o' || e.key === 'O')) {
       e.preventDefault();
-      $('open').click();
+      openFile();
     } else if (mod && !e.altKey && (e.key === 's' || e.key === 'S')) {
       e.preventDefault();
-      $('download').click();
+      saveFile(e.shiftKey);
     } else if (!mod && !e.altKey && !typing(e)) {
       if (/^[1-4]$/.test(e.key) && !e.repeat) {
         showTab(tabs[+e.key - 1].id);
@@ -142,11 +327,20 @@
     showNotes(!!warn);
   }).observe(list, { childList: true });
 
+  // the window title: the file name, with a dot while it has changes that
+  // aren't saved (also beside the file name)
+  var changed = false;
   function title() {
     var name = $('file-name').value.trim();
-    document.title = (name ? name + ' – ' : '') + 'Skin Editor';
+    document.title = (changed ? '● ' : '') + (name ? name + ' – ' : '') + 'Skin Editor';
+    $('changed-mark').hidden = !changed;
   }
-  document.addEventListener('skineditor:update', title);
+  document.addEventListener('skineditor:update', function (e) {
+    changed = !!(e.detail && e.detail.changed);
+    title();
+    fileButtons();
+    findHandle();               // a document brought back by Undo
+  });
   $('file-name').addEventListener('input', title);
   title();
 
