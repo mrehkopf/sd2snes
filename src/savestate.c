@@ -21,6 +21,12 @@ static uint8_t ss_active;
 static uint8_t ss_req_sent;
 static tick_t ss_req_ticks;
 
+/* The savestate stubs write SS_CTRL with the hook unlocked (cheat.v acts on
+   the write only then), so the value also lands in BRAM. The firmware keeps
+   a mark in that byte which no stub value matches. */
+#define SS_CTRL_MARK        0x80
+static volatile uint8_t ss_hint;
+
 void savestate_program() {
   ss_active = 0;
   if(romprops.fpga_conf != NULL
@@ -47,6 +53,8 @@ void savestate_program() {
     load_backup_state();
     fpga_write_cheat(SS_FPGA_FLAGS, SS_FPGA_REQUEST_CLR);
     ss_req_sent = 0;
+    snescmd_writebyte(SS_CTRL_MARK, SNESCMD_SS_CTRL);
+    ss_hint = 1;
     ss_active = 1;
   }
 }
@@ -273,6 +281,36 @@ uint8_t savestate_poll() {
     return op;
   }
   return 0;
+}
+
+/* savestate_poll() for msu1_loop(), which can't afford its PSRAM reads on
+   every pass: on Mk.III the MCU gets no PSRAM slot while the SNES runs a loop
+   in ROM, so a read can wait up to a frame. That is longer than the audio
+   buffer lasts, and the MSU-1 data and audio pages weren't refilled in time.
+   Read the flags only after a hint: the handler ran (SS_CTRL in BRAM lost the
+   mark) or USB wrote the request bytes. While a USB request is pending, read
+   them every 250 ms as savestate_poll() resends it. */
+uint8_t savestate_poll_msu1() {
+  if(!ss_active) {
+    return 0;
+  }
+  if(snescmd_readbyte(SNESCMD_SS_CTRL) != SS_CTRL_MARK) {
+    snescmd_writebyte(SS_CTRL_MARK, SNESCMD_SS_CTRL);
+    ss_hint = 1;
+  }
+  if(!ss_hint && (!ss_req_sent || getticks() <= ss_req_ticks + MS_TO_TICKS(250))) {
+    return 0;
+  }
+  ss_hint = 0;
+  return savestate_poll();
+}
+
+/* USB wrote SNES memory: a hint for savestate_poll_msu1() if it covered the
+   request bytes */
+void savestate_usb_write(uint32_t addr, uint32_t len) {
+  if(addr < SS_REQ_ADDR + 2 && addr + len > SS_REQ_ADDR) {
+    ss_hint = 1;
+  }
 }
 
 void load_backup_state() {

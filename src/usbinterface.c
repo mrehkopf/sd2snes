@@ -49,6 +49,7 @@
 #include "cdcuser.h"
 #include "cheat.h"
 #include "yaml.h"
+#include "savestate.h"
 
 static inline void __DMB2(void) { asm volatile ("dmb" ::: "memory"); }
 
@@ -327,6 +328,7 @@ void usbint_recv_block(void) {
                 if (server_info.space == USBINT_SERVER_SPACE_SNES) {
                     UINT remainingBytes = min(server_info.block_size - blockBytesWritten, server_info.size - count);
                     bytesWritten = sram_writeblock(recv_buffer + blockBytesWritten, server_info.offset + count, remainingBytes);
+                    savestate_usb_write(server_info.offset + count, bytesWritten);
                 }
                 else if (server_info.space == USBINT_SERVER_SPACE_CMD) {
                     UINT remainingBytes = min(server_info.block_size - blockBytesWritten, server_info.size - count);

@@ -103,6 +103,7 @@
 #define SNESCMD_MAP                  (0x2bb2)
 #define SNESCMD_SS_STUBS             (0x2bb3) /* savestate stubs, up to NMI_PAD (snes/memmap.inc BRAM_SS_STUBS) */
 #define SNESCMD_SS_STUBS_SIZE        (0x2bf0 - SNESCMD_SS_STUBS)
+#define SNESCMD_SS_CTRL              (0x2bf5) /* BRAM copy of the stubs' SS_CTRL writes (snes/memmap.inc SS_CTRL) */
 #define SNESCMD_NMI_ENABLE_BUTTONS   (0x2bfc)
 #define SNESCMD_NMI_DISABLE_WRAM     (0x2bfe)
 #define SNESCMD_NMI_WRAM_PATCH_COUNT (0x2bff)

@@ -55,6 +55,8 @@ void savestate_set_inputs(void);
 void savestate_set_fixes(void);
 void savestate_enable_handler(int enable);
 uint8_t savestate_poll(void);
+uint8_t savestate_poll_msu1(void);
+void savestate_usb_write(uint32_t addr, uint32_t len);
 void load_backup_state(void);
 void save_backup_state(void);
 

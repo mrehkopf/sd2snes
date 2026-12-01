@@ -303,7 +303,7 @@ int msu1_loop() {
   fpga_status_now = fpga_status();
   while(msu_res == SNES_RESET_NONE){
     msu_res = get_snes_reset_state();
-    uint8_t ss_cmd = savestate_poll();
+    uint8_t ss_cmd = savestate_poll_msu1();
     cmd = ss_cmd ? ss_cmd : snes_get_mcu_cmd();
     if(cmd) {
       switch(cmd) {
