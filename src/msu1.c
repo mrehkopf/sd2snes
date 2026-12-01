@@ -55,7 +55,18 @@ void save_during_msu_shortreset(void) {
     save_srm(file_lfn, romprops.ramsize_bytes, SRAM_SAVE_ADDR);
     writeled(0);
   }
+  /* The release boots the game again through the reset hook. Answer its
+     check here, as after a game load: left to msu1_loop(), a FAIL counted as
+     another reset, which saved and reset again, so the game kept rebooting
+     until a check passed at the first try. MCU_CMD is cleared first (the
+     SNES can't write it while held in reset). While the reset button is
+     still held the hook can't run; msu1_loop() gets its FAIL afterwards. */
+  snes_set_mcu_cmd(0);
   snes_reset(0);
+  delay_us(SNES_RELEASE_RESET_DELAY_US);
+  if(!get_snes_reset()) {
+    snes_reset_loop();
+  }
 }
 
 /* returns true if no MSU feature is in use at the moment so the SD card
