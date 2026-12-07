@@ -318,14 +318,15 @@ attributes (tile bit 8, palette, priority, flips). The tile is the first of a 4x
 - **First line:** no sprites at all show above this line, including those of `OAMT`. 56 keeps the
   background out of the logo; with 0 it covers the whole screen and shows through the transparent
   pixels of the logo.
-- **Sprites:** the background takes OAM entries 0-71, 9 across and up to 8 down. An `OAMT` chunk
-  after this chunk (it must come after it) can have 24 sprites, which go to entries 72-95. Where
-  both have a pixel, the background is in front of them: leave out the blocks under sprites that
-  should show.
+- **Sprites:** an `OAMT` chunk after this chunk (it must come after it) can have 24 sprites, which
+  go to OAM entries 0-23; the background takes entries 24-95, 9 across and up to 8 down. Where both
+  have a pixel, the sprites of `OAMT` are in front, whatever their priority (the priority only
+  places a sprite against the text and the logo).
 - **Tiles per line:** a line full of blocks takes 9 of the 32 sprites and 33 of the 34 sprite tiles.
-  The hardware fetches the tiles from the highest OAM entry down, so the sprites of `OAMT` get
-  theirs first, and on such lines the blocks on the left lose their tiles instead. Blocks left out
-  of the map leave more for the rest of the line.
+  The hardware fetches the tiles from the highest OAM entry down, so the background gets its tiles
+  first, and on a line with more than 34 the sprites of `OAMT` lose theirs, from sprite 0 on. Leave
+  enough blocks out of the map on the lines of these sprites (the built-in drips take up to 14
+  tiles on lines 56-71, 6 on 72-87 and 2 on 88-103).
 - **Pages:** the sprite page changes with the map rows as they move. An `OAMT` sprite that is to stay
   the same must not depend on the page, so its tiles should be 64-255 if the map rows use more than
   one page; `OAMT`'s own sprite pages are ignored. A row of the map must fit into tiles 64-255 and

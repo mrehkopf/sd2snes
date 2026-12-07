@@ -210,7 +210,7 @@
         return false;
       }
       if (m.sbg && sprites > OAMT_MAX_SPRITES - SBG_SPRITES) {
-        return false;     // with a background: only what it leaves
+        return false;     // with a background: the entries before it
       }
       var high = (sprites + 3) >> 2;
       if (OAMT_HEAD_SIZE + 4 * sprites + high + 32 * tiles !== p.length) {
@@ -220,15 +220,14 @@
       for (i = 0; i < GRAD_LINES; i++) {
         m.pages[i] = p[4 + i] & 3;
       }
-      clearOam(m);
-      var first = m.sbg ? SBG_SPRITES : 0;
+      clearOam(m);      // from entry 0; a background comes after them
       var o = OAMT_HEAD_SIZE;
       for (i = 0; i < 4 * sprites; i++) {
-        m.oam[first * 4 + i] = p[o + i];
+        m.oam[i] = p[o + i];
       }
       o += 4 * sprites;
       for (i = 0; i < high; i++) {
-        m.oam[512 + (first >> 2) + i] = p[o + i];
+        m.oam[512 + i] = p[o + i];
       }
       o += high;
       var base = OBJ_TILE_BASE + OBJ_FIRST_TILE * 16;

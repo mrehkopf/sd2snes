@@ -33,12 +33,13 @@ OAMT_MAX_TILES  = (FONT_BASE - OBJ_TILE_BASE) / 16 - OBJ_FIRST_TILE
 OAMT_MAX_SPRITES = 96           ; the menu keeps sprites 96-127 for itself
 
 ; scrolling background (SCRL chunk): sprites of 32x32 pixels
-SBG_FIRST       = 0             ; first OAM entry: the sprites of the skin come
-                                ; after the background, so the PPU fetches their
-                                ; tiles first (from the highest entry down)
 SBG_COLS        = 9             ; a row across the screen, scrolled
 SBG_ROWS        = 8             ; the screen from the top, scrolled
 SBG_SPRITES     = SBG_COLS * SBG_ROWS
+; first OAM entry: the sprites of the skin come first, so they are in front of
+; the background. The PPU fetches the tiles from the highest entry down, so on
+; a line with more than 34 tiles the sprites of the skin lose theirs.
+SBG_FIRST       = OAMT_MAX_SPRITES - SBG_SPRITES
 SBG_OAM_SIZE    = SBG_SPRITES * 4
 SBG_HIGH_SIZE   = SBG_SPRITES / 4
 SBG_MAP_ROWS    = 8             ; rows of the map, a power of two
@@ -47,7 +48,7 @@ SBG_MAP_SIZE    = SBG_MAP_ROWS * SBG_MAP_COLS * 2
 SBG_PARAMS_SIZE = 6 + SBG_MAP_ROWS ; first line, 0, speeds, pages (sbg_params)
 SCRL_SIZE       = SBG_PARAMS_SIZE + SBG_MAP_SIZE
 SBG_PARKED      = 224 << 8      ; X and Y of an OAM entry below the screen
-        .cerror SBG_FIRST % 4 != 0, "the high table bits of the background must start on a byte"
+        .cerror SBG_FIRST % 8 != 0, "the high table bits of the background must start on a word"
         .cerror SBG_FIRST + SBG_SPRITES > OAMT_MAX_SPRITES, "the background must leave the menu's sprites alone"
 
 ; header of a chunk of the built-in skin; the payload ends at "chunk_end"
@@ -787,9 +788,9 @@ oamt:
   cmp #OAMT_MAX_SPRITES+1
   .jcs oamt_out
   sta Frame.sprites
-  ldx sbg_on                    ; with a background: only what it leaves
+  ldx sbg_on                    ; with a background: the entries before it
   beq +
-  cmp #OAMT_MAX_SPRITES-SBG_SPRITES+1
+  cmp #SBG_FIRST+1
   .jcs oamt_out
 +
   asl                           ; size: OAMT_HEAD_SIZE + 4 * sprites
@@ -835,11 +836,8 @@ oamt:
   asl
   asl
   sta Frame.size
-  ldx #$0000                    ; (with a background: after its sprites)
-  lda sbg_on
-  beq +
-  ldx #SBG_FIRST*2+SBG_SPRITES*2
-+ stx $2102
+  ldx #$0000
+  stx $2102
   .DMA7 #$00, Frame.size, Frame.ptr+2, Frame.src, #$04
   .al                           ; (.DMA7 restores P)
   lda Frame.src                 ; OAM high table
@@ -853,10 +851,7 @@ oamt:
   lsr
   sta Frame.size
   ldx #$0100
-  lda sbg_on
-  beq +
-  ldx #$0100+(SBG_FIRST+SBG_SPRITES)/8
-+ stx $2102
+  stx $2102
   .DMA7 #$00, Frame.size, Frame.ptr+2, Frame.src, #$04
   .al                           ; (.DMA7 restores P)
   lda Frame.src
