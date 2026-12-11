@@ -2235,7 +2235,12 @@ always @(posedge CLK) begin
             // 1) timer interrupt starting at the very last cycle is not supposed to happen
             // 2) draw mode needs to be extended by a few clocks
             // 3) interrupts are supposed to be faster.  e.g. is taking interrupt actually 4 bus clocks like RST (should solve the problem)
-            if (ppu_dot_ctr_r >= 264) REG_STAT_r[`STAT_MODE] <= `MODE_H; // H-Blank mode starts when the fifos have been consumed
+            // The late start makes up for slow interrupt entry (the pinball games wait for mode 3 in their OAM STAT
+            // interrupt), so it applies only while a STAT interrupt can fire.  Code that polls STAT sees H-Blank from
+            // dot 256 (Mesen shows it from 256-259).  Tales of Phantasia - Narikiri Dungeon copies 5 bytes per H-Blank
+            // and repeats the copy if STAT has left mode 0 by then.  With mode 0 from dot 264 the copy missed on every
+            // line and the game hung after naming.
+            if (ppu_dot_ctr_r >= ((REG_IE_r[`IE_LCD_STAT] & |REG_STAT_r[6:3]) ? 264 : 256)) REG_STAT_r[`STAT_MODE] <= `MODE_H; // H-Blank mode starts when the fifos have been consumed
           end
 
           ppu_vblank_seen_r <= 0;
