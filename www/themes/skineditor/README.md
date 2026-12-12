@@ -73,6 +73,9 @@ are shown as the editor works: 24 sprites with a background, 96 without, 448 til
 pages), and the sprite tiles of every line (34 at most; the background counted at its fullest over
 all scroll positions). The preview animates the background as the menu moves it.
 
+The Palette part shows all 256 colors of the skin; pointing at one tells what it is for (text,
+buttons, the logo, sprites).
+
 The editor writes its own settings into the skin as an `EDIT` chunk, which the menu skips
 (`snes/skin-format.md`): the gradient's stops and curves, how the text outline and shade follow the
 fill, the logo's placement and dithering, the names of the sprite pictures (which sprites belong

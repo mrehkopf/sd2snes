@@ -294,6 +294,15 @@
       <ul id="bg-info" class="stats"></ul>
       <button type="button" id="bg-revert">Use the background of the opened skin</button>
     </details>
+
+    <details class="group" id="pal-group" open>
+      <summary>Palette</summary>
+      <p class="note">All 256 colors of the skin (CGRAM): rows 0-7 are the background palettes (text, buttons,
+        logo), rows 8-15 the sprite palettes 0-7 (the bar lights up 4-7). Point at a color to see what
+        it is for.</p>
+      <canvas id="pal-canvas" width="256" height="256" aria-label="The 256 colors of the skin, 16 per row"></canvas>
+      <p id="pal-info" class="note">&nbsp;</p>
+    </details>
   </section>
 </main>
 

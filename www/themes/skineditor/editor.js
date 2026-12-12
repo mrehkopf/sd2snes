@@ -279,6 +279,7 @@
       drawBarStrip();
       drawBarZoom();
       drawThumbs();
+      drawPalette();
       fileInfo();
       startAnimation();
       clearTimeout(saveTimer);
@@ -2726,6 +2727,82 @@
   }
 
   // ---------------------------------------------------------------------
+  // the palette: all 256 colors of the skin as it is now, 16 per row
+
+  function drawPalette() {
+    var cv = $('pal-canvas');
+    var ctx = cv.getContext('2d');
+    var n = cv.width / 16;
+    for (var i = 0; i < 256; i++) {
+      ctx.fillStyle = css(cur.m.cgram[i]);
+      ctx.fillRect((i & 15) * n, (i >> 4) * n, n, n);
+    }
+    ctx.strokeStyle = 'rgba(128, 128, 128, 0.5)';     // the halves: background and sprite palettes
+    ctx.beginPath();
+    ctx.moveTo(0, 8 * n + 0.5);
+    ctx.lineTo(cv.width, 8 * n + 0.5);
+    ctx.stroke();
+    if (palHover >= 0) {
+      ctx.strokeStyle = '#ffcc00';
+      ctx.strokeRect((palHover & 15) * n + 0.5, (palHover >> 4) * n + 0.5, n - 1, n - 1);
+    }
+  }
+  // what a color is for
+  function paletteUse(i) {
+    var k = i & 3;
+    var shade = ['', 'fill', 'outline', 'shade'];
+    if (i === 0) {
+      return 'the background color (the gradient sets it line by line)';
+    }
+    if ((i >= 36 && i <= 47) || (i >= 52 && i <= 63) || (i >= 65 && i <= 79)) {
+      return 'the buttons';
+    }
+    if (i < 32 && k) {
+      return 'text palette ' + (i >> 2) + ', ' + shade[k] + (i >= 4 ? ' (also color ' + (16 * (i >> 2) + k) + ')' : '');
+    }
+    if (i < 128 && (i & 15) >= 1 && (i & 15) <= 3) {
+      return 'text palette ' + (i >> 4) + ', ' + shade[i & 15] + ' (also color ' + (4 * (i >> 4) + (i & 15)) + ')';
+    }
+    if (S.logoColors(cur.m)[i]) {
+      return 'the logo';
+    }
+    if (i >= 128 && S.colorsUsed(curLayout())[i]) {
+      return 'sprite palette ' + ((i - 128) >> 4) + (i >= 192 ? ' (the bar lights it up)' : '') + ': sprites';
+    }
+    if (i >= 128 && !(i & 15)) {
+      return 'sprite palette ' + ((i - 128) >> 4) + ': transparent';
+    }
+    return 'not used';
+  }
+  var palHover = -1;
+  function setupPalette() {
+    var cv = $('pal-canvas');
+    function entry(e) {
+      var r = cv.getBoundingClientRect();
+      var x = Math.floor((e.clientX - r.left) * 16 / r.width), y = Math.floor((e.clientY - r.top) * 16 / r.height);
+      return x >= 0 && x < 16 && y >= 0 && y < 16 ? y * 16 + x : -1;
+    }
+    cv.addEventListener('pointermove', function (e) {
+      var i = entry(e);
+      if (i === palHover) {
+        return;
+      }
+      palHover = i;
+      drawPalette();
+      if (i < 0) {
+        return;
+      }
+      var c = cur.m.cgram[i];
+      $('pal-info').textContent = 'Color ' + i + ' ($' + (i < 16 ? '0' : '') + i.toString(16).toUpperCase() + '): ' +
+        ColorPicker.hex(c) + ' (' + (c & 31) + ', ' + ((c >> 5) & 31) + ', ' + (c >> 10) + ') – ' + paletteUse(i) + '.';
+    });
+    cv.addEventListener('pointerleave', function () {
+      palHover = -1;
+      drawPalette();
+    });
+  }
+
+  // ---------------------------------------------------------------------
   // opening a skin
 
   // a new document from a skin file (handle: the file to save it to, where
@@ -3124,6 +3201,7 @@
     });
     setupPlacement();
     setupSprites();
+    setupPalette();
     var sg = opt('spr-group');
     if (sg) {
       sg.addEventListener('toggle', function () { draw(); });

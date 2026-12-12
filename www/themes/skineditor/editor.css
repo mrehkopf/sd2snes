@@ -224,3 +224,7 @@ canvas.cp-dropping { cursor: crosshair; }
 .unit { font-size: 12px; color: var(--muted); margin-left: -4px; }
 .row.speed { display: grid; grid-template-columns: 6.5em minmax(40px, 1fr) 5.5em auto auto; gap: 6px; }
 .row.speed input[type=number] { width: 100%; }
+
+/* palette */
+#pal-canvas { display: block; width: 100%; max-width: 320px; aspect-ratio: 1; image-rendering: pixelated;
+  cursor: crosshair; margin: 6px 0; border-radius: 3px; }

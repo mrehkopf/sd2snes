@@ -278,7 +278,7 @@
       e.preventDefault();
       saveFile(e.shiftKey);
     } else if (!mod && !e.altKey && !typing(e)) {
-      if (/^[1-6]$/.test(e.key) && !e.repeat) {
+      if (/^[1-7]$/.test(e.key) && !e.repeat) {
         showTab(tabs[+e.key - 1].id);
       } else if ((e.key === 'b' || e.key === 'B') && !held) {
         held = e.code || 'b';
