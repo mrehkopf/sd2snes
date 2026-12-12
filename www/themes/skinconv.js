@@ -3,13 +3,15 @@
  * m3nu.bin, v0.1.7d - v1.12.x, stock or themed) into a menu skin file
  * (see snes/skin-format.md in the sd2snes sources).
  *
+ *   SkinConv.detect(rom)                          -> offsets, or null (unknown version)
  *   SkinConv.convert(rom, offsets[, notes[, options]]) -> Uint8Array (the .skin file)
+ *   SkinConv.convertTheme(thm[, notes])           -> Uint8Array, or null (not a theme)
  *
  * rom:     the menu ROM (Uint8Array, file offset = SNES address & $FFFF)
- * offsets: the asset offsets of that ROM, as selectVersion() in index.html
- *          returns them (font, logo, logospr, hdma_math_src,
- *          hdma_bar_color_src, hdma_pal_src, oam_data_l, oam_data_h,
- *          palette)
+ * offsets: the asset offsets of that ROM, as detect() returns them (name,
+ *          font, logo, logospr, hdma_math_src, hdma_bar_color_src,
+ *          hdma_pal_src, oam_data_l, oam_data_h, palette)
+ * thm:     a theme file (.thm) of the sd2snes fork by ludufre
  * notes:   optional array; the conversion appends a message for every
  *          chunk it leaves out or adjusts
  * options: optional; {font: true} converts the menu's font as well. By
@@ -17,8 +19,9 @@
  *          built-in one (the firmware's default, SkinOldMenuFont: 0).
  *
  * Works in the browser (global SkinConv) and in node (module.exports).
- * The firmware converts menu ROMs used as skins the same way (src/skinconv.c,
- * with a copy of the version table in index.html); keep the two in step.
+ * The firmware converts menu ROMs and themes used as skins the same way
+ * (src/skinconv.c, with a copy of the version table); keep the two in step:
+ * both must make the same skin, byte for byte.
  */
 (function (global) {
   'use strict';
@@ -95,6 +98,232 @@
     LOGO_TARGETS.push(c);
   }
   LOGO_TARGETS.push(192, 208, 224, 240);
+
+  // The asset offsets of the old menu versions without a "_GFXPTR_" table,
+  // by header checksum ($FFDE). The firmware has the same table
+  // (src/skinconv.c, menu_versions).
+  var OFFSETS = {
+    0xD4F0: {
+      "name": "v0.1.7d",
+      "font": 0x099D,
+      "logo": 0x25C8,
+      "logospr": 0x5DC8,
+      "hdma_math_src": 0x1D02,
+      "hdma_bar_color_src": 0x1D15,
+      "hdma_pal_src": 0x1BC1,
+      "oam_data_l": 0x1D1D,
+      "oam_data_h": 0x1D7D,
+      "palette": 0x199D
+    },
+    0xCDD1: {
+      "name": "v0.1.7e",
+      "font": 0x099D,
+      "logo": 0x25C8,
+      "logospr": 0x5DC8,
+      "hdma_math_src": 0x1D02,
+      "hdma_bar_color_src": 0x1D15,
+      "hdma_pal_src": 0x1BC1,
+      "oam_data_l": 0x1D1D,
+      "oam_data_h": 0x1D7D,
+      "palette": 0x199D
+    },
+    0xAC48: {
+      "name": "v0.1.7e-gsu-v07",
+      "font": 0x099D,
+      "logo": 0x2623,
+      "logospr": 0x5E23,
+      "hdma_math_src": 0x1D02,
+      "hdma_bar_color_src": 0x1D15,
+      "hdma_pal_src": 0x1BC1,
+      "oam_data_l": 0x1D1D,
+      "oam_data_h": 0x1D7D,
+      "palette": 0x199D
+    },
+    0xEEFD: {
+      "name": "v1.8.0",
+      "font": 0x0996,
+      "logo": 0x2776,
+      "logospr": 0x5F76,
+      "hdma_math_src": 0x1CFB,
+      "hdma_bar_color_src": 0x1D0E,
+      "hdma_pal_src": 0x1BBA,
+      "oam_data_l": 0x1D16,
+      "oam_data_h": 0x1D76,
+      "palette": 0x1996
+    },
+    0x4EDE: {
+      "name": "v1.8.0 - Savestate",
+      "font": 0x0996,
+      "logo": 0x28BE,
+      "logospr": 0x60BE,
+      "hdma_math_src": 0x1CFB,
+      "hdma_bar_color_src": 0x1D0E,
+      "hdma_pal_src": 0x1BBA,
+      "oam_data_l": 0x1D16,
+      "oam_data_h": 0x1D76,
+      "palette": 0x1996
+    },
+    0x723E: {
+      "name": "v1.8.0 SDD1",
+      "font": 0x9C1,
+      "logo": 0x28FB,
+      "logospr": 0x60FB,
+      "hdma_math_src": 0x1D26,
+      "hdma_bar_color_src": 0x1D39,
+      "hdma_pal_src": 0x1BE5,
+      "oam_data_l": 0x1D41,
+      "oam_data_h": 0x1DA1,
+      "palette": 0x19C1
+
+    },
+    0x70DE: {
+      "name": "v1.9.0 SDD1",
+      "font": 0x9C9,
+      "logo": 0x2903,
+      "logospr": 0x6103,
+      "hdma_math_src": 0x1D2E,
+      "hdma_bar_color_src": 0x1D41,
+      "hdma_pal_src": 0x1BED,
+      "oam_data_l": 0x1D49,
+      "oam_data_h": 0x1DA9,
+      "palette": 0x19C9
+
+    },
+    0x9DB3: {
+      "name": "v1.9.0",
+      "font": 0x9C9,
+      "logo": 0x2903,
+      "logospr": 0x6103,
+      "hdma_math_src": 0x1D2E,
+      "hdma_bar_color_src": 0x1D41,
+      "hdma_pal_src": 0x1BED,
+      "oam_data_l": 0x1D49,
+      "oam_data_h": 0x1DA9,
+      "palette": 0x19C9
+
+    },
+    0x9DBB: {
+      "name": "v1.10.0",
+      "font": 0x9C9,
+      "logo": 0x2903,
+      "logospr": 0x6103,
+      "hdma_math_src": 0x1D2E,
+      "hdma_bar_color_src": 0x1D41,
+      "hdma_pal_src": 0x1BED,
+      "oam_data_l": 0x1D49,
+      "oam_data_h": 0x1DA9,
+      "palette": 0x19C9
+    },
+    0x9DBC: {
+      "name": "v1.10.1",
+      "font": 0x9C9,
+      "logo": 0x2903,
+      "logospr": 0x6103,
+      "hdma_math_src": 0x1D2E,
+      "hdma_bar_color_src": 0x1D41,
+      "hdma_pal_src": 0x1BED,
+      "oam_data_l": 0x1D49,
+      "oam_data_h": 0x1DA9,
+      "palette": 0x19C9
+    },
+    0x9DFF: {
+      "name": "v1.10.2",
+      "font": 0x9C9,
+      "logo": 0x2903,
+      "logospr": 0x6103,
+      "hdma_math_src": 0x1D2E,
+      "hdma_bar_color_src": 0x1D41,
+      "hdma_pal_src": 0x1BED,
+      "oam_data_l": 0x1D49,
+      "oam_data_h": 0x1DA9,
+      "palette": 0x19C9
+    },
+    0xA3BF: {
+      "name": "v1.10.3",
+      "font": 0x9D2,
+      "logo": 0x290C,
+      "logospr": 0x610C,
+      "hdma_math_src": 0x1D37,
+      "hdma_bar_color_src": 0x1D4A,
+      "hdma_pal_src": 0x1BF6,
+      "oam_data_l": 0x1D52,
+      "oam_data_h": 0x1DB2,
+      "palette": 0x19D2
+    },
+    0x2AC2: {
+      "name": "v1.10.3-frs-v11",
+      "font": 0x9D2,
+      "logo": 0x2A31,
+      "logospr": 0x6231,
+      "hdma_math_src": 0x1D37,
+      "hdma_bar_color_src": 0x1D4A,
+      "hdma_pal_src": 0x1BF6,
+      "oam_data_l": 0x1D52,
+      "oam_data_h": 0x1DB2,
+      "palette": 0x19D2
+    },
+    0xF0BC: {
+      "name": "v1.10.3-frs-v12",
+      "font": 0x9D2,
+      "logo": 0x2C1A,
+      "logospr": 0x641A,
+      "hdma_math_src": 0x1D37,
+      "hdma_bar_color_src": 0x1D4A,
+      "hdma_pal_src": 0x1BF6,
+      "oam_data_l": 0x1D52,
+      "oam_data_h": 0x1DB2,
+      "palette": 0x19D2
+    },
+    0x1AF2: {
+      "name": "v1.10.3-frs-v12B",
+      "font": 0x9D2,
+      "logo": 0x2C36,
+      "logospr": 0x6436,
+      "hdma_math_src": 0x1D37,
+      "hdma_bar_color_src": 0x1D4A,
+      "hdma_pal_src": 0x1BF6,
+      "oam_data_l": 0x1D52,
+      "oam_data_h": 0x1DB2,
+      "palette": 0x19D2
+    },
+    0x0969: {
+      "name": "v1.11.0b1",
+      "font": 0x9E1,
+      "logo": 0x2D0A,
+      "logospr": 0x650A,
+      "hdma_math_src": 0x1D46,
+      "hdma_bar_color_src": 0x1D59,
+      "hdma_pal_src": 0x1C05,
+      "oam_data_l": 0x1D61,
+      "oam_data_h": 0x1DC1,
+      "palette": 0x19E1
+    },
+    // newer versions do not need offset tables anymore as they export their own
+  };
+
+  // the asset offsets of a menu ROM: from its "_GFXPTR_" table (v1.11.0 and
+  // later), else by its header checksum
+  function detect(rom) {
+    var m = [0x5f, 0x47, 0x46, 0x58, 0x50, 0x54, 0x52, 0x5f];      // "_GFXPTR_"
+    for (var i = 0; i + m.length <= rom.length; i++) {
+      var k = 0;
+      while (k < m.length && rom[i + k] === m[k]) {
+        k++;
+      }
+      if (k === m.length) {
+        var p = i + 8, r = { name: '' };
+        for (k = 0; k < 21; k++) {
+          r.name += String.fromCharCode(rom[0xffc0 + k]);
+        }
+        ['font', 'logo', 'logospr', 'hdma_math_src', 'hdma_bar_color_src', 'hdma_pal_src',
+         'oam_data_l', 'oam_data_h', 'palette'].forEach(function (n, j) {
+          r[n] = rom[p + 2 * j] | (rom[p + 2 * j + 1] << 8);
+        });
+        return r;
+      }
+    }
+    return OFFSETS[rom[0xffde] | (rom[0xffdf] << 8)] || null;
+  }
 
   function bytes(rom, offset, length, what) {
     if (typeof offset !== 'number' || offset < 0 || offset + length > rom.length) {
@@ -458,14 +687,17 @@
   }
 
   // LOGO (256x56 pixels, 8bpp) and CGEN: move the logo colors out of the
-  // reserved range, then write all colors except the reserved range
-  function convertLogoPalette(rom, o, spriteColors, notes) {
-    var logo = Uint8Array.from(bytes(rom, o.logo, 14336, 'logo'));
+  // reserved range, then write the colors of the parts (all colors except
+  // the reserved range, or only the text colors and the logo's; no logo:
+  // only the palette)
+  function convertLogoPalette(rom, o, spriteColors, notes, parts) {
+    var withLogo = (parts & PART_LOGO) !== 0;
+    var logo = withLogo ? Uint8Array.from(bytes(rom, o.logo, 14336, 'logo')) : null;
     var palette = Uint8Array.from(bytes(rom, o.palette, 512, 'palette'));
     var pixels = new Uint8Array(224 * 64);
     var used = [];
     var tile, y, x, p, v;
-    for (tile = 0; tile < 224; tile++) {
+    for (tile = 0; withLogo && tile < 224; tile++) {
       for (y = 0; y < 8; y++) {
         for (x = 0; x < 8; x++) {
           v = 0;
@@ -568,15 +800,31 @@
       }
     }
 
-    // one CGEN chunk per run of writable colors
+    // the colors the logo ends up with
+    var final = [];
+    for (v = 0; v < 256; v++) {
+      if (used[v]) {
+        final[map[v]] = true;
+      }
+    }
+    var cgenColor = function (c) {
+      if (!writable(c)) {
+        return false;
+      }
+      if (parts & PART_ALL_COLORS) {
+        return true;
+      }
+      return (parts & PART_COLORS) !== 0 && (textColor(c) || (withLogo && c !== 0 && !!final[c]));
+    };
+    // one CGEN chunk per run of these colors
     var cgen = [];
     for (var first = 0; first < 256; ) {
-      if (!writable(first)) {
+      if (!cgenColor(first)) {
         first++;
         continue;
       }
       var count = 1;
-      while (first + count < 256 && writable(first + count)) {
+      while (first + count < 256 && cgenColor(first + count)) {
         count++;
       }
       var payload = new Uint8Array(4 + 2 * count);
@@ -585,7 +833,7 @@
       cgen.push(chunk('CGEN', payload));
       first += count;
     }
-    return { cgen: cgen, logo: chunk('LOGO', logo) };
+    return { cgen: cgen, logo: withLogo ? chunk('LOGO', logo) : null };
   }
 
   function convert(rom, offsets, notes, options) {
@@ -598,12 +846,36 @@
       throw new Error('unknown menu version');
     }
     // the font must be in the ROM even when it is left out, as in the firmware
-    var font = options.font ? convertFont(rom, offsets, notes)
-                            : (bytes(rom, offsets.font, 256 * 16, 'font'), []);
-    var grad = convertGradient(rom, offsets);
-    var bar = convertBar(rom, offsets, notes, options.font ? 0 : 1);
-    var sprites = convertSprites(rom, offsets, notes);
-    var lp = convertLogoPalette(rom, offsets, sprites.colors, notes);
+    bytes(rom, offsets.font, 256 * 16, 'font');
+    return convertParts(rom, offsets, PART_ALL_COLORS | (options.font ? PART_FONT : 0) | PART_LOGO |
+                        PART_GRADIENT | PART_BAR | PART_SPRITES, notes);
+  }
+
+  // the parts of a skin convertParts() makes
+  var PART_COLORS = 0x01;       // CGEN: text colors, and the logo's
+  var PART_ALL_COLORS = 0x02;   // CGEN: all writable colors
+  var PART_FONT = 0x04;
+  var PART_LOGO = 0x08;
+  var PART_GRADIENT = 0x10;
+  var PART_BAR = 0x20;
+  var PART_SPRITES = 0x40;
+  var PART_NO_SPRITES = 0x80;   // OAMT without sprites
+
+  function convertParts(rom, offsets, parts, notes) {
+    var font = parts & PART_FONT ? convertFont(rom, offsets, notes) : [];
+    var grad = parts & PART_GRADIENT ? convertGradient(rom, offsets) : null;
+    var bar = parts & PART_BAR ? convertBar(rom, offsets, notes, parts & PART_FONT ? 0 : 1) : null;
+    var sprites;
+    if (parts & PART_SPRITES) {
+      sprites = convertSprites(rom, offsets, notes);
+    } else {
+      // the menu's own sprites stay: keep the logo out of their colors
+      sprites = { chunk: parts & PART_NO_SPRITES ? chunk('OAMT', new Uint8Array(228)) : null, colors: [] };
+      for (var c = 128; c < 256; c++) {
+        sprites.colors[c] = true;
+      }
+    }
+    var lp = convertLogoPalette(rom, offsets, sprites.colors, notes, parts);
     var chunks = lp.cgen.concat(font, [lp.logo, grad, bar, sprites.chunk])
       .filter(function (c) { return c; });
     var size = chunks.reduce(function (sum, c) { return sum + c.length; }, 0);
@@ -614,6 +886,82 @@
       p += c.length;
     });
     return skin;
+  }
+
+  // Theme files (.thm) of ludufre's fork: "FXTHEME1", version 1, the number
+  // of parts (1-9), flags (2 bytes), 4 reserved bytes; then per part its
+  // slot (one of the "_GFXPTR_" assets), a reserved byte and its length (2
+  // bytes); then the parts. The fork copies a part over the asset in its
+  // menu (up to the size of the asset), the logo palette to CGRAM 64-95
+  // after the palette. Its font and sprite graphics are not in the theme,
+  // nor are they converted here; the flags (font outline and anti-aliasing
+  // off) are left out. The menu's own sprites go with its logo: a theme with
+  // a logo gets none. As skinconv_theme() in the firmware.
+  // Where the parts go in the old menu ROM made from them, and their size
+  // (slot: [offset, size]; the gradient table is read as HDMA_PAL_WRAM bytes)
+  var THM_SLOTS = [null, [0x0080, 64], [0x3c00, HDMA_MATH_WRAM], [0x3c20, 8], [0x3a00, 55], null, null,
+                   [0x0000, 512], [0x0200, 14336]];
+  var THM_LOGO_PAL = 1, THM_MATH = 2, THM_BAR_COLOR = 3, THM_PAL_SRC = 4, THM_PALETTE = 7, THM_LOGO = 8;
+  function convertTheme(thm, notes) {
+    notes = notes || [];
+    if (!(thm instanceof Uint8Array)) {
+      thm = new Uint8Array(thm);
+    }
+    var n = thm[9], i;
+    if (thm.length < 16 || String.fromCharCode.apply(null, thm.subarray(0, 8)) !== 'FXTHEME1' ||
+        thm[8] !== 1 || !n || n > THM_SLOTS.length || thm.length < 16 + 4 * n) {
+      return null;
+    }
+    var data = 16 + 4 * n;
+    for (i = 0; i < n; i++) {
+      data += thm[18 + 4 * i] | (thm[19 + 4 * i] << 8);
+    }
+    if (data > thm.length) {
+      return null;              // the parts don't fit
+    }
+    var rom = new Uint8Array(0x3c28);
+    var have = 0, logoPal = -1, logoPalLen = 0;
+    data = 16 + 4 * n;
+    for (i = 0; i < n; i++) {
+      var slot = thm[16 + 4 * i], len = thm[18 + 4 * i] | (thm[19 + 4 * i] << 8), at = data;
+      data += len;
+      if (slot >= THM_SLOTS.length || !THM_SLOTS[slot] || !len) {
+        continue;
+      }
+      have |= 1 << slot;
+      if (slot === THM_LOGO_PAL) {
+        logoPal = at;           // after the palette
+        logoPalLen = Math.min(len, 64);
+      } else if (slot === THM_LOGO && 2 * len === 14336) {
+        // half width: the left half of each row, the right half empty
+        for (var row = 0; row < 7; row++) {
+          rom.set(thm.subarray(at + 1024 * row, at + 1024 * row + 1024), THM_SLOTS[slot][0] + 2048 * row);
+        }
+      } else {
+        rom.set(thm.subarray(at, at + Math.min(len, THM_SLOTS[slot][1])), THM_SLOTS[slot][0]);
+      }
+    }
+    if (logoPal >= 0) {
+      rom.set(thm.subarray(logoPal, logoPal + logoPalLen), THM_SLOTS[THM_LOGO_PAL][0]);
+    }
+    var o = { palette: THM_SLOTS[THM_PALETTE][0], logo: THM_SLOTS[THM_LOGO][0],
+              hdma_pal_src: THM_SLOTS[THM_PAL_SRC][0], hdma_math_src: THM_SLOTS[THM_MATH][0],
+              hdma_bar_color_src: THM_SLOTS[THM_BAR_COLOR][0] };
+    var parts = 0;
+    if (have & (1 << THM_PALETTE)) {
+      parts |= PART_COLORS;
+      if (have & (1 << THM_LOGO)) {
+        parts |= PART_LOGO | PART_NO_SPRITES;
+      }
+    }
+    if (have & (1 << THM_PAL_SRC)) {
+      parts |= PART_GRADIENT;
+    }
+    if ((have & (1 << THM_MATH)) && (have & (1 << THM_BAR_COLOR))) {
+      parts |= PART_BAR;
+    }
+    var skin = convertParts(rom, o, parts, notes);
+    return skin.length ? skin : null;
   }
 
   // The chunks of a skin file: [{id, version, offset, length}], offset and
@@ -644,7 +992,9 @@
   }
 
   var api = {
+    detect: detect,
     convert: convert,
+    convertTheme: convertTheme,
     listChunks: listChunks,
     hasSkinSupport: hasSkinSupport
   };

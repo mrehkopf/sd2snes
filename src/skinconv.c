@@ -97,7 +97,7 @@ struct menu_offsets {
 };
 
 /* older versions, by header checksum ($FFDE): the table of
-   www/themes/index.html */
+   www/themes/skinconv.js (OFFSETS) */
 static const struct {
   uint16_t checksum;
   struct menu_offsets o;
