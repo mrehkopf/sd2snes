@@ -347,11 +347,17 @@
       vram[(regs.tilemapsAt + (i >> 1)) & 0x7fff] = maps[i] | (maps[i + 1] << 8);
     }
 
+    // the sprites, with the scrolling background at o.scroll (the menu
+    // starts at 0, 0; SkinLib.sbgAdvance gives the next frame's position)
+    var spr = Lib.sbgFrame(m, o.scroll || { x: 0, y: 0 });
+
     // HDMA channels 0-6 in channel order (fullsnes: channel 0 first); the
-    // gradient and the bar come from the skin (SkinLib)
+    // gradient, the bar and the sprite mask (TM/TS) come from the skin
+    // (SkinLib)
     var bars = Lib.barTables(m, variant, barYl);
     var chans = screen.hdma.slice().sort(function (a, b) { return a.ch - b.ch; }).map(function (h) {
-      var t = h.ch === 1 ? Lib.gradTable(m) : h.ch === 5 ? bars[0] : h.ch === 6 ? bars[1] : unbase64(h.table);
+      var t = h.ch === 1 ? Lib.gradTable(m) : h.ch === 2 ? Lib.objmaskTable(m) :
+        h.ch === 5 ? bars[0] : h.ch === 6 ? bars[1] : unbase64(h.table);
       return new Channel(h.mode, h.reg, t);
     });
 
@@ -441,7 +447,7 @@
     function drawLine(y) {
       bgLine(ppu, vram, regs.bg1map, regs.bg1chr, 0, y, bg1, bg1p);
       bgLine(ppu, vram, regs.bg2map, regs.bg2chr, 1, y, bg2, bg2p);
-      objLine(m.oam, vram, OBSEL_PAGE0 | ((m.pages[y] & 3) << 3), y, obj, objp);
+      objLine(spr.oam, vram, OBSEL_PAGE0 | ((spr.pages[y] & 3) << 3), y, obj, objp);
       var subtract = (ppu.cgadsub & 0x80) !== 0, half = (ppu.cgadsub & 0x40) !== 0;
       var leftMath = false;                         // the main pixel to the left
       for (var x = 0; x < 256; x++) {

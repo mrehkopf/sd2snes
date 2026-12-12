@@ -8,6 +8,9 @@
  *   SkinLib.apply(m, bytes)       applies a skin to m, as the menu does
  *   SkinLib.gradTable(m)          HDMA table of the background gradient
  *   SkinLib.barTables(m, v, yl)   HDMA tables of the selection bar
+ *   SkinLib.sbgFrame(m, pos)      OAM and sprite pages with the scrolling
+ *                                 background at a scroll position
+ *   SkinLib.objmaskTable(m)       HDMA table of TM/TS (no sprites above it)
  *
  * apply() follows walk_skin and its chunk handlers in snes/skin.asm: the same
  * checks, the same skipped chunks, the same video memory writes. The menu
@@ -33,7 +36,12 @@
   var OAMT_HEAD_SIZE = 4 + GRAD_LINES;
   var OAMT_MAX_TILES = (FONT_BASE - OBJ_TILE_BASE) / 16 - OBJ_FIRST_TILE;   // 960
   var OAMT_MAX_SPRITES = 96;
-  var SBG_SPRITES = 72;         // SBG_COLS * SBG_ROWS
+  var SBG_COLS = 9;             // background sprites: a row across the screen
+  var SBG_ROWS = 8;             // and the screen from the top, scrolled
+  var SBG_SPRITES = SBG_COLS * SBG_ROWS;
+  var SBG_FIRST = OAMT_MAX_SPRITES - SBG_SPRITES;      // OAM entry 24
+  var SBG_MAP_COLS = 8;         // the map: 8x8 blocks of 32x32 pixels
+  var SBG_MAP_ROWS = 8;
   var SBG_PARAMS_SIZE = 14;
   var SCRL_SIZE = SBG_PARAMS_SIZE + 128;
   var FONT_SEPARATOR = 16;
@@ -112,7 +120,8 @@
       pages: new Uint8Array(GRAD_LINES),      // sprite page per line (build_obsel)
       grad: null,                             // GRAD payload (build_grad)
       crsr: null,                             // CRSR payload (crsr_ptr)
-      sbg: null                               // SCRL payload (sbg_params, sbg_map)
+      sbg: null,                              // SCRL payload (sbg_params, sbg_map)
+      oamt: null                              // the OAMT payload applied last (for editing)
     };
     clearOam(m);
     return m;
@@ -235,6 +244,7 @@
         m.vram[base + i] = 0;
       }
       vramWrite(m, base, p, o, 32 * tiles);
+      m.oamt = p;
       return true;
     },
     SCRL: function (m, p) {
@@ -255,6 +265,98 @@
       return { id: c.id, version: c.version, offset: c.offset, size: c.payload.length,
                applied: h ? h(m, c.payload) : false };
     });
+  }
+
+  // the scrolling background (SCRL) as the menu shows it at scroll position
+  // pos ({ x, y }, 16 bits each, 8.8 fixed point; the menu starts at 0, 0):
+  // the OAM with entries 24-95 and their high table bits as sbg_compute
+  // and sbg_upload write them, and the sprite page of every line as the
+  // page chain of sbg_upload sets it (the pages of OAMT don't count then).
+  // Without a background: m's own OAM and pages.
+  function sbgFrame(m, pos) {
+    if (!m.sbg) {
+      return { oam: m.oam, pages: m.pages };
+    }
+    var p = m.sbg;
+    var oam = new Uint8Array(m.oam);
+    var pages = new Uint8Array(GRAD_LINES);
+    var first = p[0];
+    var xi = (pos.x >> 8) & 0xff, yi = (pos.y >> 8) & 0xff;
+    var col0 = xi >> 5, n = xi & 31;
+    var xstart = n ? (256 - n) & 0xff : 0;      // X of column 0, left of the screen
+    var row0m = yi >> 5;
+    var row0y = first - (yi & 31);              // may be above the screen
+    // high table: all large, column 0 with X bit 8 when it is left of the
+    // screen (sbg_high0, sbg_high1)
+    for (var i = 0; i < SBG_SPRITES; i++) {
+      var e = SBG_FIRST + i;
+      var bits = 2 | (n && i % SBG_COLS === 0 ? 1 : 0);
+      var hb = 512 + (e >> 2), sh = (e & 3) * 2;
+      oam[hb] = (oam[hb] & ~(3 << sh)) | (bits << sh);
+    }
+    function park(e) {
+      oam[e * 4] = 0;                           // SBG_PARKED: X 0, Y 224 (tile and
+      oam[e * 4 + 1] = 224;                     // attributes stay as they were)
+    }
+    var line = row0y, row = row0m, k = SBG_FIRST;
+    for (var r = 0; r < SBG_ROWS; r++) {
+      if (line >= GRAD_LINES) {
+        for (; k < SBG_FIRST + SBG_SPRITES; k++) {
+          park(k);
+        }
+        break;
+      }
+      for (var c = 0; c < SBG_COLS; c++, k++) {
+        var me = u16(p, SBG_PARAMS_SIZE + 2 * (row * SBG_MAP_COLS + ((col0 + c) & (SBG_MAP_COLS - 1))));
+        if (me) {
+          oam[k * 4] = (xstart + 32 * c) & 0xff;
+          oam[k * 4 + 1] = line & 0xff;
+          oam[k * 4 + 2] = me & 0xff;
+          oam[k * 4 + 3] = me >> 8;
+        } else {
+          park(k);
+        }
+      }
+      if (!xstart) {
+        park(k - 1);    // on a block boundary column 8 is right of the screen
+      }
+      line += 32;
+      row = (row + 1) & (SBG_MAP_ROWS - 1);
+    }
+    // the page chain: the page of the first row from line 0, then the page
+    // of each further row from its first line
+    var pg = p[6 + row0m] & 3;
+    var from = 0;
+    for (var t = 1; ; t++) {
+      var next = row0y + 32 * t;
+      var to = Math.min(next, GRAD_LINES);
+      for (var y = from; y < to; y++) {
+        pages[y] = pg;
+      }
+      if (next >= GRAD_LINES) {
+        break;
+      }
+      pg = p[6 + ((row0m + t) & (SBG_MAP_ROWS - 1))] & 3;
+      from = next;
+    }
+    return { oam: oam, pages: pages };
+  }
+
+  // the scroll position of the next frame (sbg_advance): the picture moves
+  // right by the horizontal speed and up by the vertical one
+  function sbgAdvance(m, pos) {
+    if (!m.sbg) {
+      return pos;
+    }
+    return { x: (pos.x - u16(m.sbg, 2)) & 0xffff, y: (pos.y + u16(m.sbg, 4)) & 0xffff };
+  }
+
+  // HDMA table of channel 2 (TM and TS), as sbg_start makes it: no sprites
+  // above the first line of the background
+  function objmaskTable(m) {
+    var top = m.sbg ? m.sbg[0] : 0;
+    return top ? new Uint8Array([top, 0x03, 0x03, 1, 0x13, 0x13, 0]) :
+      new Uint8Array([1, 0x13, 0x13, 1, 0x13, 0x13, 0]);
   }
 
   // HDMA table of channel 1 (CGADD twice, CGDATA twice per line), as
@@ -935,80 +1037,12 @@
       paletteCache = { key: key, pal: pal };
     }
     var pc = pal.map(function (c) { return [c & 31, (c >> 5) & 31, (c >> 10) & 31]; });
-    function near(r, g, b) {
-      var best = 0, bd = Infinity;
-      for (var k = 0; k < pc.length; k++) {
-        var dr = r - pc[k][0], dg = g - pc[k][1], db = b - pc[k][2];
-        var d = 3 * dr * dr + 4 * dg * dg + 2 * db * db;
-        if (d < bd) {
-          bd = d;
-          best = k;
-        }
-      }
-      return best;
+    var opaque = new Uint8Array(W * H);
+    for (i = 0; i < W * H; i++) {
+      opaque[i] = px[i] >= 0 ? 1 : 0;
     }
-    var idx = new Int16Array(W * H).fill(-1);
-    var kernel = DIFFUSION[mode];
-    var matrix = thresholds(mode);
+    var idx = ditherIndex(fl, opaque, W, H, pc, mode, amount, 0, 0);
     var x, y;
-    if (!pal.length) {
-      // nothing opaque
-    } else if (kernel && amount > 0) {
-      // error diffusion, every other row from the right (serpentine)
-      for (y = 0; y < H; y++) {
-        var rtl = y & 1;
-        for (var n = 0; n < W; n++) {
-          x = rtl ? W - 1 - n : n;
-          i = y * W + x;
-          if (px[i] < 0) {
-            continue;
-          }
-          var r = Math.max(0, Math.min(31, fl[3 * i]));
-          var g = Math.max(0, Math.min(31, fl[3 * i + 1]));
-          var b = Math.max(0, Math.min(31, fl[3 * i + 2]));
-          var k = near(r, g, b);
-          idx[i] = k;
-          var er = (r - pc[k][0]) * amount, eg = (g - pc[k][1]) * amount, eb = (b - pc[k][2]) * amount;
-          for (var j = 0; j < kernel.length; j++) {
-            var nx = x + (rtl ? -kernel[j][0] : kernel[j][0]), ny = y + kernel[j][1];
-            if (nx < 0 || nx >= W || ny >= H) {
-              continue;
-            }
-            var ni = ny * W + nx;
-            if (px[ni] < 0) {
-              continue;
-            }
-            fl[3 * ni] += er * kernel[j][2];
-            fl[3 * ni + 1] += eg * kernel[j][2];
-            fl[3 * ni + 2] += eb * kernel[j][2];
-          }
-        }
-      }
-    } else if (matrix && amount > 0) {
-      // ordered: a threshold per pixel, as large as the typical distance
-      // between two colors of the palette
-      var spread = paletteSpread(pc) * amount;
-      for (y = 0; y < H; y++) {
-        for (x = 0; x < W; x++) {
-          i = y * W + x;
-          if (px[i] < 0) {
-            continue;
-          }
-          var t = matrix.t[(y % matrix.n) * matrix.n + (x % matrix.n)] * spread;
-          idx[i] = near(fl[3 * i] + t, fl[3 * i + 1] + t, fl[3 * i + 2] + t);
-        }
-      }
-    } else {
-      var lut = {};
-      for (i = 0; i < W * H; i++) {
-        if (px[i] >= 0) {
-          if (lut[px[i]] === undefined) {
-            lut[px[i]] = near(px[i] & 31, (px[i] >> 5) & 31, (px[i] >> 10) & 31);
-          }
-          idx[i] = lut[px[i]];
-        }
-      }
-    }
     var tiles = new Uint8Array(LOGO_SIZE);
     for (y = 0; y < H; y++) {
       for (x = 0; x < W; x++) {
@@ -1027,6 +1061,91 @@
       tiles: tiles,
       palette: pal.map(function (c, k) { return { index: colors[k], color: c }; })
     };
+  }
+
+  // the palette color (index into pc, [[r, g, b]] in 5-bit units) of each
+  // opaque pixel of W x H, dithered as DITHERS mode with strength amount:
+  // fl has the colors in 5-bit units, unrounded, 3 per pixel (error
+  // diffusion changes it). Ordered dithering takes the threshold at
+  // (ox + x, oy + y), so that pieces of one picture line up. -> indices,
+  // -1 where transparent
+  function ditherIndex(fl, opaque, W, H, pc, mode, amount, ox, oy) {
+    function near(r, g, b) {
+      var best = 0, bd = Infinity;
+      for (var k = 0; k < pc.length; k++) {
+        var dr = r - pc[k][0], dg = g - pc[k][1], db = b - pc[k][2];
+        var d = 3 * dr * dr + 4 * dg * dg + 2 * db * db;
+        if (d < bd) {
+          bd = d;
+          best = k;
+        }
+      }
+      return best;
+    }
+    var idx = new Int16Array(W * H).fill(-1);
+    var kernel = DIFFUSION[mode];
+    var matrix = thresholds(mode);
+    var x, y, i;
+    if (!pc.length) {
+      // nothing to show it with
+    } else if (kernel && amount > 0) {
+      // error diffusion, every other row from the right (serpentine)
+      for (y = 0; y < H; y++) {
+        var rtl = y & 1;
+        for (var n = 0; n < W; n++) {
+          x = rtl ? W - 1 - n : n;
+          i = y * W + x;
+          if (!opaque[i]) {
+            continue;
+          }
+          var r = Math.max(0, Math.min(31, fl[3 * i]));
+          var g = Math.max(0, Math.min(31, fl[3 * i + 1]));
+          var b = Math.max(0, Math.min(31, fl[3 * i + 2]));
+          var k = near(r, g, b);
+          idx[i] = k;
+          var er = (r - pc[k][0]) * amount, eg = (g - pc[k][1]) * amount, eb = (b - pc[k][2]) * amount;
+          for (var j = 0; j < kernel.length; j++) {
+            var nx = x + (rtl ? -kernel[j][0] : kernel[j][0]), ny = y + kernel[j][1];
+            if (nx < 0 || nx >= W || ny >= H) {
+              continue;
+            }
+            var ni = ny * W + nx;
+            if (!opaque[ni]) {
+              continue;
+            }
+            fl[3 * ni] += er * kernel[j][2];
+            fl[3 * ni + 1] += eg * kernel[j][2];
+            fl[3 * ni + 2] += eb * kernel[j][2];
+          }
+        }
+      }
+    } else if (matrix && amount > 0) {
+      // ordered: a threshold per pixel, as large as the typical distance
+      // between two colors of the palette
+      var spread = paletteSpread(pc) * amount;
+      for (y = 0; y < H; y++) {
+        for (x = 0; x < W; x++) {
+          i = y * W + x;
+          if (!opaque[i]) {
+            continue;
+          }
+          var t = matrix.t[((oy + y) % matrix.n) * matrix.n + ((ox + x) % matrix.n)] * spread;
+          idx[i] = near(fl[3 * i] + t, fl[3 * i + 1] + t, fl[3 * i + 2] + t);
+        }
+      }
+    } else {
+      var lut = {};
+      for (i = 0; i < W * H; i++) {
+        if (opaque[i]) {
+          var c5 = Math.round(fl[3 * i]) | (Math.round(fl[3 * i + 1]) << 5) | (Math.round(fl[3 * i + 2]) << 10);
+          if (lut[c5] === undefined) {
+            lut[c5] = near(c5 & 31, (c5 >> 5) & 31, c5 >> 10);
+          }
+          idx[i] = lut[c5];
+        }
+      }
+    }
+    return idx;
   }
   var paletteCache = null;
   function hashColors(uniq, hist) {
@@ -1159,6 +1278,9 @@
     machine: machine,
     apply: apply,
     gradTable: gradTable,
+    sbgFrame: sbgFrame,
+    sbgAdvance: sbgAdvance,
+    objmaskTable: objmaskTable,
     barTables: barTables,
     toRgb: toRgb,
     fromRgb: fromRgb,
@@ -1184,6 +1306,7 @@
     barFromCrsr: barFromCrsr,
     crsrFromBar: crsrFromBar,
     logoFromImage: logoFromImage,
+    ditherIndex: ditherIndex,
     mipmaps: mipmaps,
     resample: resample,
     DITHERS: DITHERS,

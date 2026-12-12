@@ -41,6 +41,9 @@
       $(t.getAttribute('aria-controls')).hidden = !on;
     });
     keep('tab', id);
+    if (window.SkinEditor) {
+      window.SkinEditor.redraw();       // the frame around the selected sprites
+    }
   }
   tabs.forEach(function (t, i) {
     t.addEventListener('click', function () { showTab(t.id); });
@@ -80,6 +83,8 @@
   var ED = window.SkinEditor;
   function canWrite() { return !!(window.showOpenFilePicker && window.showSaveFilePicker); }
   var TYPES = [{ description: 'Menu skins', accept: { 'application/octet-stream': ['.skin'] } }];
+  var OPEN_TYPES = [{ description: 'Menu skins, old menus (menu.bin, m3nu.bin) and themes (.thm)',
+                      accept: { 'application/octet-stream': ['.skin', '.bin', '.thm'] } }];
   var busy = false;
 
   function report(text) {
@@ -168,7 +173,7 @@
       return;
     }
     busy = true;
-    window.showOpenFilePicker({ types: TYPES, id: 'skins' }).then(function (hs) {
+    window.showOpenFilePicker({ types: OPEN_TYPES, id: 'skins' }).then(function (hs) {
       return openHandle(hs[0]);
     }).catch(function (e) {
       if (!aborted(e)) {
@@ -273,7 +278,7 @@
       e.preventDefault();
       saveFile(e.shiftKey);
     } else if (!mod && !e.altKey && !typing(e)) {
-      if (/^[1-4]$/.test(e.key) && !e.repeat) {
+      if (/^[1-6]$/.test(e.key) && !e.repeat) {
         showTab(tabs[+e.key - 1].id);
       } else if ((e.key === 'b' || e.key === 'B') && !held) {
         held = e.code || 'b';

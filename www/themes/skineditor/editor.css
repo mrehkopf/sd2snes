@@ -195,3 +195,32 @@ canvas.sample { width: 144px; height: 20px; image-rendering: pixelated; vertical
 .cp-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 8px; }
 .cp-hint { color: var(--muted); font-size: 11.5px; }
 canvas.cp-dropping { cursor: crosshair; }
+
+/* sprites and the scrolling background */
+.spr-list { list-style: none; margin: 6px 0; padding: 0; border: 1px solid var(--line); border-radius: 4px; }
+.spr-list li { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+.spr-list li:last-child { border-bottom: 0; }
+.spr-item { cursor: pointer; }
+.spr-item.sel { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.spr-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.spr-empty { color: var(--muted); font-size: 13px; cursor: default; }
+.spr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spr-thumb { width: 64px; height: 32px; flex: none; image-rendering: pixelated; border-radius: 2px;
+  background: repeating-conic-gradient(#2a2a32 0 25%, #3a3a44 0 50%) 0 0 / 8px 8px; }
+.spr-list button.icon { padding: 0 6px; min-width: 26px; }
+#spr-lines { display: block; width: 100%; height: 44px; image-rendering: pixelated; margin: 8px 0 2px;
+  border: 1px solid var(--line); border-radius: 3px; }
+#bg-canvas { display: block; width: 256px; max-width: 100%; aspect-ratio: 1; image-rendering: pixelated;
+  cursor: move; touch-action: none; margin: 6px 0; border-radius: 3px; }
+.note-action { font-size: 12px; padding: 1px 8px; margin-left: 2px; }
+
+.stats { margin: 6px 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
+.stats li { margin: 2px 0; }
+.stats li.warn { color: var(--warn); }
+.stats b { color: var(--fg); font-weight: 600; }
+.row.speed { margin-bottom: 0; }
+.speed-note { margin: 0 0 6px; }
+#spr-amount, #bg-amount { flex: 1; min-width: 60px; }
+.unit { font-size: 12px; color: var(--muted); margin-left: -4px; }
+.row.speed { display: grid; grid-template-columns: 6.5em minmax(40px, 1fr) 5.5em auto auto; gap: 6px; }
+.row.speed input[type=number] { width: 100%; }

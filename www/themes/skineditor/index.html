@@ -6,6 +6,8 @@
 <title>sd2snes Skin Editor</title>
 <link rel="stylesheet" href="editor.css">
 <script src="skinlib.js"></script>
+<script src="spritelib.js"></script>
+<script src="../skinconv.js"></script>
 <script src="preview.js"></script>
 <script src="defaultskin.js"></script>
 <script src="screens.js"></script>
@@ -16,7 +18,8 @@
 <header>
   <h1>sd2snes / FXPAK Pro Skin Editor</h1>
   <p>Make a skin for the menu (v1.12.0 and later): colors, background gradient, selection bar and
-    logo, with a preview of the menu screen. Start from the built-in look or open a skin file, then
+    logo, sprites and a scrolling background, with a preview of the menu screen. Start from the built-in look or open a skin
+    file (or an old themed menu ROM or theme file, which the editor converts), then
     download the skin and copy it to <code>/sd2snes/skins/</code> on the SD card; choose it in the menu
     under Configuration &rarr; Skin. Everything happens in this page; nothing is uploaded.</p>
 </header>
@@ -32,9 +35,8 @@
       <select id="screen"></select>
       <label><input type="checkbox" id="active-bar"> Bar while editing a value</label>
       <button type="button" id="compare">Hold to see the built-in look</button>
+      <button type="button" id="sbg-play" aria-pressed="true" hidden title="The scrolling background moves as in the menu">Pause the background</button>
     </div>
-    <p id="preview-note" class="note warn" hidden>This skin has a scrolling background (SCRL). The
-      preview doesn't draw it yet; the menu shows it.</p>
   </section>
 
   <section id="panel">
@@ -42,8 +44,8 @@
       <h2>Skin file</h2>
       <div class="row">
         <button type="button" id="new">Start from the built-in look</button>
-        <button type="button" id="open">Open a skin file&hellip;</button>
-        <input type="file" id="open-file" accept=".skin" hidden>
+        <button type="button" id="open" title="A skin file, an old menu ROM (menu.bin, m3nu.bin; themed or not) or a theme file (.thm)">Open a file&hellip;</button>
+        <input type="file" id="open-file" accept=".skin,.bin,.thm" hidden>
         <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>
         <button type="button" id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
       </div>
@@ -151,7 +153,6 @@
       <div class="row">
         <button type="button" id="logo-open">Open a picture&hellip;</button>
         <input type="file" id="logo-file" accept="image/*" hidden>
-        <label><input type="checkbox" id="logo-sprites"> Keep the sprites (the paint drips of the built-in logo)</label>
       </div>
       <div id="logo-place" hidden>
         <canvas id="logo-canvas" width="256" height="112" aria-label="The picture in the logo frame"></canvas>
@@ -164,8 +165,11 @@
           <button type="button" id="logo-1to1" title="One picture pixel per screen pixel">100%</button>
           <label title="Off: every logo pixel takes the nearest picture pixel (for pixel art)"><input type="checkbox" id="logo-smooth"> Smooth scaling</label>
         </div>
-        <p class="note">Below the frame: the part of the picture that doesn't go into the logo
-          (later, the editor will be able to make sprites of it).</p>
+        <p class="note">Below the frame: the part of the picture that doesn't go into the logo.</p>
+        <div class="row" id="logo-below" hidden>
+          <span id="logo-below-text" class="note"></span>
+          <button type="button" id="logo-tospr" title="The part of the picture below the frame as sprites (see Sprites)">Make sprites of it</button>
+        </div>
       </div>
       <div class="row" id="logo-dither-row" hidden>
         <label for="logo-dither">Dithering</label>
@@ -176,6 +180,119 @@
       </div>
       <p id="logo-info" class="note"></p>
       <button type="button" id="logo-revert">Use the logo of the opened skin</button>
+    </details>
+
+    <details class="group" id="spr-group" open>
+      <summary>Sprites</summary>
+      <p class="note">Sprites are pictures that stay where they are, in front of the text or behind it.
+        Add a picture with transparent parts (PNG): the editor cuts it into sprites of 16&times;16 and
+        32&times;32 pixels and gives them colors from sprite palettes 4-7, which the selection bar lights
+        up. Drag a picture in the preview to move it. The list goes from front to back.</p>
+      <div class="row">
+        <button type="button" id="spr-add">Add a picture&hellip;</button>
+        <input type="file" id="spr-file" accept="image/*" hidden>
+      </div>
+      <ul id="spr-list" class="spr-list" aria-label="Sprite pictures, front first"></ul>
+      <div id="spr-sel" class="subgroup" hidden>
+        <div class="row">
+          <label for="spr-prio">Layer</label>
+          <select id="spr-prio">
+            <option value="3">In front of the text</option>
+            <option value="1">Behind the text</option>
+            <option value="0">Behind the text and the logo</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="spr-x">Position</label>
+          <input type="number" id="spr-x" min="-255" max="255" title="Left edge, in pixels from the left of the screen">
+          <input type="number" id="spr-y" min="0" max="223" title="Top edge, as a screen line">
+        </div>
+        <div class="row" id="spr-size-row">
+          <label for="spr-zoom">Size</label>
+          <input type="range" id="spr-zoom" min="-500" max="300" step="1">
+          <span id="spr-zoom-val" class="c5"></span>
+          <button type="button" id="spr-1to1" title="One picture pixel per screen pixel">100%</button>
+          <label title="Off: every sprite pixel takes the nearest picture pixel (for pixel art)"><input type="checkbox" id="spr-smooth"> Smooth scaling</label>
+        </div>
+        <div class="row" id="spr-dither-row">
+          <label for="spr-dither">Dithering</label>
+          <select id="spr-dither" title="How the colors the sprites can't have are made of the ones they have"></select>
+          <label for="spr-amount">Strength</label>
+          <input type="range" id="spr-amount" min="0" max="200" step="5">
+          <span id="spr-amount-val" class="c5"></span>
+        </div>
+      </div>
+      <canvas id="spr-lines" width="224" height="44" aria-label="Sprite tiles on each screen line"></canvas>
+      <ul id="spr-info" class="stats"></ul>
+      <button type="button" id="spr-revert">Use the sprites of the opened skin</button>
+    </details>
+
+    <details class="group" id="bg-group" open>
+      <summary>Scrolling background</summary>
+      <p class="note">A picture that repeats and moves behind the text, made of sprites of
+        32&times;32 pixels. It fills the screen from a line on (below the logo, or all of it) and repeats
+        every 32, 64, 128 or 256 pixels: a picture that tiles makes a seamless background. Transparent
+        parts show the gradient. Equal blocks of 32&times;32 pixels are stored once, so a pattern can be
+        bigger than the 28 different blocks there is room for.</p>
+      <div class="row">
+        <button type="button" id="bg-open">Open a picture&hellip;</button>
+        <input type="file" id="bg-file" accept="image/*" hidden>
+        <button type="button" id="bg-remove">Remove the background</button>
+      </div>
+      <p id="bg-state" class="note"></p>
+      <div id="bg-pic" hidden>
+        <canvas id="bg-canvas" width="256" height="256" aria-label="The background: the picture repeated over 256 by 256 pixels"></canvas>
+        <div class="row">
+          <label for="bg-rw">Repeats every</label>
+          <select id="bg-rw"><option>32</option><option>64</option><option>128</option><option>256</option></select>
+          &times;
+          <select id="bg-rh" aria-label="Repeats every ... pixels down"><option>32</option><option>64</option><option>128</option><option>256</option></select>
+          pixels
+        </div>
+        <div class="row">
+          <label for="bg-zoom">Size</label>
+          <input type="range" id="bg-zoom" min="-500" max="300" step="1">
+          <span id="bg-zoom-val" class="c5"></span>
+        </div>
+        <div class="row">
+          <button type="button" id="bg-fit" title="The whole picture in one repeat">Fit</button>
+          <button type="button" id="bg-fill" title="One repeat full of picture (cropped)">Fill</button>
+          <button type="button" id="bg-1to1" title="One picture pixel per screen pixel">100%</button>
+          <label title="Off: every pixel takes the nearest picture pixel (for pixel art)"><input type="checkbox" id="bg-smooth"> Smooth scaling</label>
+        </div>
+        <div class="row">
+          <label for="bg-dither">Dithering</label>
+          <select id="bg-dither" title="How the colors the background can't have are made of the ones it has"></select>
+          <label for="bg-amount">Strength</label>
+          <input type="range" id="bg-amount" min="0" max="200" step="5">
+          <span id="bg-amount-val" class="c5"></span>
+        </div>
+      </div>
+      <div id="bg-motion" hidden>
+        <div class="row speed">
+          <label for="bg-dx">Sideways</label>
+          <input type="range" id="bg-dx" min="-512" max="512" step="4">
+          <input type="number" id="bg-dx-num" min="-127" max="127" step="0.00390625" title="Pixels per frame to the right (negative: to the left)">
+          <span class="unit">px/frame</span>
+          <button type="button" id="bg-dx-still" title="No sideways movement">Still</button>
+        </div>
+        <p id="bg-dx-val" class="note speed-note"></p>
+        <div class="row speed">
+          <label for="bg-dy">Up and down</label>
+          <input type="range" id="bg-dy" min="-512" max="512" step="4">
+          <input type="number" id="bg-dy-num" min="-127" max="127" step="0.00390625" title="Pixels per frame up (negative: down)">
+          <span class="unit">px/frame</span>
+          <button type="button" id="bg-dy-still" title="No movement up or down">Still</button>
+        </div>
+        <p id="bg-dy-val" class="note speed-note"></p>
+        <div class="row">
+          <label for="bg-first">From line</label>
+          <input type="number" id="bg-first" min="0" max="127">
+          <label title="The background starts at the top and shows through the transparent parts of the logo"><input type="checkbox" id="bg-logo"> Behind the logo too</label>
+        </div>
+      </div>
+      <ul id="bg-info" class="stats"></ul>
+      <button type="button" id="bg-revert">Use the background of the opened skin</button>
     </details>
   </section>
 </main>

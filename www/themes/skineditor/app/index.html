@@ -11,6 +11,8 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="app.css">
 <script src="../skinlib.js"></script>
+<script src="../spritelib.js"></script>
+<script src="../../skinconv.js"></script>
 <script src="../preview.js"></script>
 <script src="../defaultskin.js"></script>
 <script src="../screens.js"></script>
@@ -22,8 +24,8 @@
   <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Skin Editor</span></div>
   <div class="tb-group">
     <button type="button" id="new" title="Start again from the built-in look (Undo brings the work back)">New</button>
-    <button type="button" id="file-open" title="Open a skin file (Ctrl+O)">Open&hellip;</button>
-    <input type="file" id="open-file" accept=".skin" hidden>
+    <button type="button" id="file-open" title="Open a skin file, an old menu ROM (menu.bin, m3nu.bin; themed or not) or a theme file (.thm) (Ctrl+O)">Open&hellip;</button>
+    <input type="file" id="open-file" accept=".skin,.bin,.thm" hidden>
     <span class="name-box">
       <input type="text" id="file-name" value="my.skin" spellcheck="false" aria-label="File name" title="File name of the skin">
       <span id="changed-mark" title="Changed since it was opened or saved" hidden>&#9679;</span>
@@ -40,6 +42,7 @@
     <select id="screen" aria-label="Menu screen" title="The menu screen the preview shows"></select>
     <label class="tb-check" title="Show the bar as it looks while a value is edited"><input type="checkbox" id="active-bar"> Editing a value</label>
     <button type="button" id="compare" title="Hold to see the built-in look (or hold the B key)">Built-in</button>
+    <button type="button" id="sbg-play" aria-pressed="true" hidden title="The scrolling background moves as in the menu">Pause</button>
   </div>
   <div class="tb-group">
     <button type="button" id="install" hidden title="Install the editor as an app on this computer">Install</button>
@@ -61,6 +64,8 @@
       <button type="button" role="tab" id="tab-grad" aria-controls="pane-grad" data-key="2">Gradient</button>
       <button type="button" role="tab" id="tab-bar" aria-controls="pane-bar" data-key="3">Bar</button>
       <button type="button" role="tab" id="tab-logo" aria-controls="pane-logo" data-key="4">Logo</button>
+      <button type="button" role="tab" id="tab-sprites" aria-controls="pane-sprites" data-key="5">Sprites</button>
+      <button type="button" role="tab" id="tab-bg" aria-controls="pane-bg" data-key="6">Background</button>
     </nav>
 
     <div class="pane" id="pane-text" role="tabpanel" aria-labelledby="tab-text">
@@ -156,12 +161,10 @@
       <p class="note help">Any picture the browser opens. The logo is 256 &times; 56 pixels: place the
         picture in the frame (drag it, change its size), and its colors are reduced to the ones the
         menu leaves free. Transparent pixels show the gradient. Below the frame: the part of the
-        picture that doesn't go into the logo (later, the editor will be able to make sprites of
-        it).</p>
+        picture that doesn't go into the logo; it can become sprites.</p>
       <div class="row">
         <button type="button" id="logo-open">Open a picture&hellip;</button>
         <input type="file" id="logo-file" accept="image/*" hidden>
-        <label title="The paint drips of the built-in logo; keeping them leaves fewer colors for the logo"><input type="checkbox" id="logo-sprites"> Keep the sprites</label>
       </div>
       <div id="logo-place" hidden>
         <canvas id="logo-canvas" width="256" height="112" aria-label="The picture in the logo frame"></canvas>
@@ -176,6 +179,10 @@
           <button type="button" id="logo-1to1" title="One picture pixel per screen pixel">100%</button>
           <label title="Off: every logo pixel takes the nearest picture pixel (for pixel art)"><input type="checkbox" id="logo-smooth"> Smooth scaling</label>
         </div>
+        <div class="row" id="logo-below" hidden>
+          <span id="logo-below-text" class="note"></span>
+          <button type="button" id="logo-tospr" title="The part of the picture below the frame as sprites (Sprites tab)">Make sprites of it</button>
+        </div>
       </div>
       <div class="row" id="logo-dither-row" hidden>
         <label for="logo-dither">Dithering</label>
@@ -189,12 +196,126 @@
         <button type="button" id="logo-revert" title="Back to the logo of the opened skin (or the built-in one)">Revert logo</button>
       </div>
     </div>
+
+    <div class="pane" id="pane-sprites" role="tabpanel" aria-labelledby="tab-sprites" hidden>
+      <p class="note help">Sprites are pictures that stay where they are, in front of the text or behind it.
+        Add a picture with transparent parts (PNG): the editor cuts it into sprites of 16&times;16 and
+        32&times;32 pixels and gives them colors from sprite palettes 4-7, which the selection bar lights
+        up. Drag a picture in the preview to move it. The list goes from front to back.</p>
+      <div class="row">
+        <button type="button" id="spr-add">Add a picture&hellip;</button>
+        <input type="file" id="spr-file" accept="image/*" hidden>
+      </div>
+      <ul id="spr-list" class="spr-list" aria-label="Sprite pictures, front first"></ul>
+      <div id="spr-sel" class="subgroup" hidden>
+        <div class="row">
+          <label for="spr-prio">Layer</label>
+          <select id="spr-prio">
+            <option value="3">In front of the text</option>
+            <option value="1">Behind the text</option>
+            <option value="0">Behind the text and the logo</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="spr-x">Position</label>
+          <input type="number" id="spr-x" min="-255" max="255" title="Left edge, in pixels from the left of the screen">
+          <input type="number" id="spr-y" min="0" max="223" title="Top edge, as a screen line">
+        </div>
+        <div class="row" id="spr-size-row">
+          <label for="spr-zoom">Size</label>
+          <input type="range" id="spr-zoom" min="-500" max="300" step="1">
+          <span id="spr-zoom-val" class="c5"></span>
+          <button type="button" id="spr-1to1" title="One picture pixel per screen pixel">100%</button>
+          <label title="Off: every sprite pixel takes the nearest picture pixel (for pixel art)"><input type="checkbox" id="spr-smooth"> Smooth scaling</label>
+        </div>
+        <div class="row" id="spr-dither-row">
+          <label for="spr-dither">Dithering</label>
+          <select id="spr-dither" title="How the colors the sprites can't have are made of the ones they have"></select>
+          <label for="spr-amount">Strength</label>
+          <input type="range" id="spr-amount" min="0" max="200" step="5">
+          <span id="spr-amount-val" class="c5"></span>
+        </div>
+      </div>
+      <canvas id="spr-lines" width="224" height="44" aria-label="Sprite tiles on each screen line"></canvas>
+      <ul id="spr-info" class="stats"></ul>
+      <div class="pane-foot">
+        <button type="button" id="spr-revert" title="Back to the sprites of the opened skin (or the built-in ones)">Revert sprites</button>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-bg" role="tabpanel" aria-labelledby="tab-bg" hidden>
+      <p class="note help">A picture that repeats and moves behind the text, made of sprites of
+        32&times;32 pixels. It fills the screen from a line on (below the logo, or all of it) and repeats
+        every 32, 64, 128 or 256 pixels: a picture that tiles makes a seamless background. Transparent
+        parts show the gradient. Equal blocks of 32&times;32 pixels are stored once, so a pattern can be
+        bigger than the 28 different blocks there is room for.</p>
+      <div class="row">
+        <button type="button" id="bg-open">Open a picture&hellip;</button>
+        <input type="file" id="bg-file" accept="image/*" hidden>
+        <button type="button" id="bg-remove">Remove the background</button>
+      </div>
+      <p id="bg-state" class="note"></p>
+      <div id="bg-pic" hidden>
+        <canvas id="bg-canvas" width="256" height="256" aria-label="The background: the picture repeated over 256 by 256 pixels"></canvas>
+        <div class="row">
+          <label for="bg-rw">Repeats every</label>
+          <select id="bg-rw"><option>32</option><option>64</option><option>128</option><option>256</option></select>
+          &times;
+          <select id="bg-rh" aria-label="Repeats every ... pixels down"><option>32</option><option>64</option><option>128</option><option>256</option></select>
+          pixels
+        </div>
+        <div class="row">
+          <label for="bg-zoom">Size</label>
+          <input type="range" id="bg-zoom" min="-500" max="300" step="1">
+          <span id="bg-zoom-val" class="c5"></span>
+        </div>
+        <div class="row">
+          <button type="button" id="bg-fit" title="The whole picture in one repeat">Fit</button>
+          <button type="button" id="bg-fill" title="One repeat full of picture (cropped)">Fill</button>
+          <button type="button" id="bg-1to1" title="One picture pixel per screen pixel">100%</button>
+          <label title="Off: every pixel takes the nearest picture pixel (for pixel art)"><input type="checkbox" id="bg-smooth"> Smooth scaling</label>
+        </div>
+        <div class="row">
+          <label for="bg-dither">Dithering</label>
+          <select id="bg-dither" title="How the colors the background can't have are made of the ones it has"></select>
+          <label for="bg-amount">Strength</label>
+          <input type="range" id="bg-amount" min="0" max="200" step="5">
+          <span id="bg-amount-val" class="c5"></span>
+        </div>
+      </div>
+      <div id="bg-motion" hidden>
+        <div class="row speed">
+          <label for="bg-dx">Sideways</label>
+          <input type="range" id="bg-dx" min="-512" max="512" step="4">
+          <input type="number" id="bg-dx-num" min="-127" max="127" step="0.00390625" title="Pixels per frame to the right (negative: to the left)">
+          <span class="unit">px/frame</span>
+          <button type="button" id="bg-dx-still" title="No sideways movement">Still</button>
+        </div>
+        <p id="bg-dx-val" class="note speed-note"></p>
+        <div class="row speed">
+          <label for="bg-dy">Up and down</label>
+          <input type="range" id="bg-dy" min="-512" max="512" step="4">
+          <input type="number" id="bg-dy-num" min="-127" max="127" step="0.00390625" title="Pixels per frame up (negative: down)">
+          <span class="unit">px/frame</span>
+          <button type="button" id="bg-dy-still" title="No movement up or down">Still</button>
+        </div>
+        <p id="bg-dy-val" class="note speed-note"></p>
+        <div class="row">
+          <label for="bg-first">From line</label>
+          <input type="number" id="bg-first" min="0" max="127">
+          <label title="The background starts at the top and shows through the transparent parts of the logo"><input type="checkbox" id="bg-logo"> Behind the logo too</label>
+        </div>
+      </div>
+      <ul id="bg-info" class="stats"></ul>
+      <div class="pane-foot">
+        <button type="button" id="bg-revert" title="Back to the background of the opened skin">Revert background</button>
+      </div>
+    </div>
   </aside>
 </main>
 
 <footer class="statusbar">
   <span id="file-info" class="note"></span>
-  <span id="preview-note" class="note warn" hidden>The preview doesn't draw this skin's scrolling background (SCRL) yet; the menu shows it.</span>
   <span class="sb-spacer"></span>
   <button type="button" id="notes-toggle" class="sb-button" aria-expanded="false" aria-controls="notes-pop" hidden></button>
   <div id="notes-pop" class="notes-pop" hidden>

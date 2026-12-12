@@ -292,6 +292,9 @@ can therefore use more than 512 different tiles, e.g. page 0 for the upper part 
 page 1 for the lower part. The page can change on any line, also in the middle of a sprite: the
 menu switches it with a timer interrupt during the line before, while the PPU fetches no sprite
 tiles. Each change costs a little CPU time, so keep them to the lines where the picture needs them.
+While a game starts, the menu stops switching pages (interrupts are off while the FPGA is
+reconfigured), so until the screen has faded to black, lines that need another page than the one
+set last show that page's tiles.
 
 Limits of the SNES: at most 32 sprites and 34 sprite tiles (8 pixels wide each) on one line.
 32x32 sprites across the whole width are 8 sprites and 32 tiles per line.
@@ -330,7 +333,8 @@ attributes (tile bit 8, palette, priority, flips). The tile is the first of a 4x
 - **Pages:** the sprite page changes with the map rows as they move. An `OAMT` sprite that is to stay
   the same must not depend on the page, so its tiles should be 64-255 if the map rows use more than
   one page; `OAMT`'s own sprite pages are ignored. A row of the map must fit into tiles 64-255 and
-  one page, so at most 60 different blocks fit (12 + 3 × 16).
+  one page, so at most 60 different blocks fit (12 + 3 × 16). While a game starts, the page stays as
+it is (see `OAMT`).
 - **Palette:** use sprite palettes 4-7 so that the selection bar lights up the background too.
 - **Priority:** 0, as for other pictures behind the text.
 
@@ -338,7 +342,9 @@ attributes (tile bit 8, palette, priority, flips). The tile is the first of a 4x
 
 The skin editor (`www/themes/skineditor`) keeps the settings that the assets don't show in this
 chunk, so that a skin opened again can be edited as it was made: the gradient's color stops with
-their curves, how the text outline and shade follow the fill, the logo's placement and dithering.
+their curves, how the text outline and shade follow the fill, the logo's placement and dithering,
+which sprites belong to which picture (with its name), and the background picture's repeat and
+placement.
 The payload is UTF-8 JSON (`editor`, `version`, then the settings); the editor writes the chunk
 last. The menu has no handler for it and skips it like any other unknown chunk. The editor uses
 a setting only where it still makes the asset in the file, byte for byte, so a skin changed with
