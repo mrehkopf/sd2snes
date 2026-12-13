@@ -106,6 +106,26 @@ void sort_heapify(uint32_t addr, unsigned int i, unsigned int heapsize)
   }
 }
 
+/* Binary insertion sort of the pointer table in ptrcache. Each comparison
+   reads two names from cart memory, so the count of comparisons is what
+   takes time: at most about n*log2(n), fewer than qsort needs, and n-1 for
+   a directory that is already in order. The moves stay in RAM. */
+static void sort_ptrcache(unsigned int size) {
+  for(unsigned int i = 1; i < size; i++) {
+    uint32_t elem = ptrcache[i];
+    if(sort_cmp_elem(&elem, &ptrcache[i - 1]) >= 0) continue;
+    /* elem goes somewhere in 0..i-1 */
+    unsigned int lo = 0, hi = i - 1;
+    while(lo < hi) {
+      unsigned int mid = (lo + hi) / 2;
+      if(sort_cmp_elem(&elem, &ptrcache[mid]) < 0) hi = mid;
+      else lo = mid + 1;
+    }
+    memmove(&ptrcache[lo + 1], &ptrcache[lo], (i - lo) * sizeof(ptrcache[0]));
+    ptrcache[lo] = elem;
+  }
+}
+
 void sort_dir(uint32_t addr, unsigned int size)
 {
 stat_getstring=0;
@@ -115,7 +135,7 @@ stat_getstring=0;
   } else {
     /* retrieve, sort, and store dir table */
     sram_readblock(ptrcache, addr, size*4);
-    qsort((void*)ptrcache, size, 4, sort_cmp_elem);
+    sort_ptrcache(size);
     sram_writeblock(ptrcache, addr, size*4);
   }
 }
