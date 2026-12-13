@@ -53,6 +53,19 @@ extern cfg_t CFG;
  *      n bytes   file/dir name
  */
 
+/* strstr(s, sub) != NULL; newlib's strstr is 1 KB for this one use */
+static int contains(const char *s, const char *sub) {
+  for(; *s; s++) {
+    const char *a = s, *b = sub;
+    while(*b && *a == *b) {
+      a++;
+      b++;
+    }
+    if(!*b) return 1;
+  }
+  return 0;
+}
+
 uint16_t scan_dir(const uint8_t *path, const uint32_t base_addr, const SNES_FTYPE *filetypes) {
   DIR dir;
   FRESULT res;
@@ -90,7 +103,7 @@ printf("start\n");
               /* omit dot directories except '..' */
               if(fn[0]=='.' && fn[1]!='.') continue;
               /* omit sd2snes directory specifically */
-              if(strstr(fn, "sd2snes")) continue;
+              if(contains(fn, "sd2snes")) continue;
               snprintf(buf, sizeof(buf), " <dir>");
             } else {
               if(fn[0]=='.') continue; /* omit dot files */
