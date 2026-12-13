@@ -60,6 +60,24 @@ extern mcu_status_t STM;
 
 char *button_names = "BYsSudlrAXLR";
 
+/* BS-X time as written by cfg_save: hex digits, optionally after "0x".
+   strtoll would pull in the 64-bit division (1.2 KB) just for this. */
+static uint64_t parse_hex64(const char *s) {
+  uint64_t val = 0;
+  while(*s == ' ' || *s == '\t') s++;
+  if(s[0] == '0' && (s[1] | 0x20) == 'x') s += 2;
+  for(;; s++) {
+    uint8_t digit = *s - '0';
+    if(digit > 9) {
+      digit = (*s | 0x20) - 'a';
+      if(digit > 5) break;
+      digit += 10;
+    }
+    val = (val << 4) | digit;
+  }
+  return val;
+}
+
 int cfg_save() {
   int err = 0;
   uint64_t bcdtime = srtctime2bcdtime(CFG.bsx_time);
@@ -192,7 +210,7 @@ int cfg_load() {
       CFG.bsx_use_usertime = tok.boolvalue ? 1 : 0;
     }
     if(yaml_get_itemvalue(CFG_BSX_TIME, &tok)) {
-      uint64_t bcdtime = strtoll(tok.stringvalue, NULL, 16);
+      uint64_t bcdtime = parse_hex64(tok.stringvalue);
       bcdtime2srtctime(bcdtime, CFG.bsx_time);
     }
     if(yaml_get_itemvalue(CFG_R213F_OVERRIDE, &tok)) {
