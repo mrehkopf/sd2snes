@@ -60,8 +60,12 @@ void spi_init() {
 }
 
 void spi_tx_sync() {
-  /* Wait until TX fifo is flushed */
-  while (BITBAND(SPI1->SR, SPI_SR_BSY_Pos));
+  /* Wait until the last frame has been shifted out. BSY alone isn't enough:
+     right after a write to DR it can still read 0 before the frame has
+     started. RM0368 (20.3.8): wait for TXE, then for BSY to clear. */
+  __DSB();
+  while (!BITBAND(SPI1->SR, SPI_SR_TXE_Pos)) ;
+  while (BITBAND(SPI1->SR, SPI_SR_BSY_Pos)) ;
 }
 
 void spi_tx_byte(uint8_t data) {

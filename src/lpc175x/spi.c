@@ -56,7 +56,9 @@ void spi_init() {
 }
 
 void spi_tx_sync() {
-  /* Wait until TX fifo is flushed */
+  /* Wait until the last frame has been shifted out: the SSP's BSY is set
+     while the TX FIFO holds data or a frame is being shifted. */
+  __DSB();
   while (BITBAND(SPI_REGS->SR, SPI_BSY)) ;
 }
 
