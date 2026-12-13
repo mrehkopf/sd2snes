@@ -56,7 +56,8 @@
 #define FEAT_ST0010        (1 << 1)
 #define FEAT_DSPX          (1 << 0)
 
-#define FPGA_WAIT_RDY()    do {__NOP(); __NOP(); __NOP(); __NOP(); while(!BITBAND(SPI_REGS->SPI_SR, SPI_TFE)); __NOP();__NOP();__NOP();__NOP();__NOP();__NOP();__NOP();__NOP();__NOP();__NOP();__NOP();__NOP(); while(!BITBAND(FPGA_MCU_RDY_REG->GPIO_I, FPGA_MCU_RDY_BIT)); } while (0)
+/* Wait until the FPGA has done what the last byte asked for (fpga_spi.c) */
+#define FPGA_WAIT_RDY()    fpga_wait_rdy()
 
 /* command parameters */
 #define FPGA_MEM_AUTOINC        (0x8)
@@ -113,6 +114,7 @@ extern uint16_t current_features;
 void fpga_spi_init(void);
 uint8_t fpga_test(void);
 uint16_t fpga_status(void);
+void fpga_wait_rdy(void);
 void set_mcu_addr(uint32_t);
 void set_dac_addr(uint16_t);
 void dac_play(void);

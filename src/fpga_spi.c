@@ -183,6 +183,29 @@ void fpga_spi_init(void) {
   GPIO_MODE_IN(FPGA_MCU_RDY_REG, FPGA_MCU_RDY_BIT);
 }
 
+/* MCU_RDY shows the state of the previous request until the FPGA has seen
+   the last byte. In every core, spi.v notices the end of a byte with a
+   three-stage synchronizer and delays cmd_ready/param_ready by two more
+   clocks, then mcu_cmd.v (mcu_rrq/mcu_wrq) and main.v (MCU_RDY) take one
+   clock each: at most 7 FPGA clocks after the last SCK edge. The slowest
+   core clock is Cx4's 80 MHz (Mk.II and Mk.III; the others run at 84 to
+   96 MHz), so MCU_RDY drops at most about 82 ns after the end of the frame;
+   the MCU's input synchronizer adds up to 2 cycles. */
+#define FPGA_RDY_LATENCY_NS    (150)
+/* each pass of the loop below takes at least 2 CPU cycles (subs + taken
+   branch), more with flash wait states, so this is a minimum */
+#define FPGA_RDY_LATENCY_LOOPS \
+  ((FPGA_RDY_LATENCY_NS * (CONFIG_CPU_FREQUENCY / 1000000) / 1000 + 1) / 2 + 1)
+
+/* Wait until the FPGA has done what the last byte asked for: the end of the
+   transfer, then the time the FPGA needs to drop MCU_RDY, then MCU_RDY. */
+void fpga_wait_rdy(void) {
+  uint32_t loops = FPGA_RDY_LATENCY_LOOPS;
+  spi_tx_sync();
+  __asm volatile("1: subs %0, %0, #1\n\tbne 1b" : "+r" (loops) : : "cc");
+  while(!BITBAND(FPGA_MCU_RDY_REG->GPIO_I, FPGA_MCU_RDY_BIT)) ;
+}
+
 void set_msu_addr(uint16_t address) {
   FPGA_SELECT();
   FPGA_TX_BYTE(FPGA_CMD_SETADDR | FPGA_TGT_MSUBUF);
