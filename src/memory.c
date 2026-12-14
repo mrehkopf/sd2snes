@@ -124,9 +124,10 @@ uint16_t sram_readshort(uint32_t addr) {
   set_mcu_addr(addr);
   FPGA_SELECT();
   FPGA_TX_BYTE(0x88);
-  FPGA_WAIT_RDY();
+  FPGA_TX_SYNC();
+  FPGA_WAIT_RDY_FRAME_DONE();
   uint32_t val = FPGA_RX_BYTE();
-  FPGA_WAIT_RDY();
+  FPGA_WAIT_RDY_FRAME_DONE();
   val |= ((uint32_t)FPGA_RX_BYTE()<<8);
   FPGA_DESELECT();
   return val;
@@ -136,13 +137,14 @@ uint32_t sram_readlong(uint32_t addr) {
   set_mcu_addr(addr);
   FPGA_SELECT();
   FPGA_TX_BYTE(0x88);
-  FPGA_WAIT_RDY();
+  FPGA_TX_SYNC();
+  FPGA_WAIT_RDY_FRAME_DONE();
   uint32_t val = FPGA_RX_BYTE();
-  FPGA_WAIT_RDY();
+  FPGA_WAIT_RDY_FRAME_DONE();
   val |= ((uint32_t)FPGA_RX_BYTE()<<8);
-  FPGA_WAIT_RDY();
+  FPGA_WAIT_RDY_FRAME_DONE();
   val |= ((uint32_t)FPGA_RX_BYTE()<<16);
-  FPGA_WAIT_RDY();
+  FPGA_WAIT_RDY_FRAME_DONE();
   val |= ((uint32_t)FPGA_RX_BYTE()<<24);
   FPGA_DESELECT();
   return val;
@@ -152,15 +154,16 @@ void sram_readlongblock(uint32_t* buf, uint32_t addr, uint16_t count) {
   set_mcu_addr(addr);
   FPGA_SELECT();
   FPGA_TX_BYTE(0x88);
+  FPGA_TX_SYNC();
   uint16_t i=0;
   while(i<count) {
-    FPGA_WAIT_RDY();
+    FPGA_WAIT_RDY_FRAME_DONE();
     uint32_t val = (uint32_t)FPGA_RX_BYTE()<<24;
-    FPGA_WAIT_RDY();
+    FPGA_WAIT_RDY_FRAME_DONE();
     val |= ((uint32_t)FPGA_RX_BYTE()<<16);
-    FPGA_WAIT_RDY();
+    FPGA_WAIT_RDY_FRAME_DONE();
     val |= ((uint32_t)FPGA_RX_BYTE()<<8);
-    FPGA_WAIT_RDY();
+    FPGA_WAIT_RDY_FRAME_DONE();
     val |= FPGA_RX_BYTE();
     buf[i++] = val;
   }
@@ -176,8 +179,9 @@ uint16_t sram_readblock(void* buf, uint32_t addr, uint16_t size) {
   set_mcu_addr(addr);
   FPGA_SELECT();
   FPGA_TX_BYTE(0x88);   /* READ */
+  FPGA_TX_SYNC();
   while(count--) {
-    FPGA_WAIT_RDY();
+    FPGA_WAIT_RDY_FRAME_DONE();
     *(tgt++) = FPGA_RX_BYTE();
   }
   FPGA_DESELECT();
@@ -191,8 +195,9 @@ uint16_t sram_readstrn(void* buf, uint32_t addr, uint16_t size) {
   set_mcu_addr(addr);
   FPGA_SELECT();
   FPGA_TX_BYTE(0x88);   /* READ */
+  FPGA_TX_SYNC();
   while(count--) {
-    FPGA_WAIT_RDY();
+    FPGA_WAIT_RDY_FRAME_DONE();
     if(!(*(tgt++) = FPGA_RX_BYTE())) break;
     elemcount++;
   }

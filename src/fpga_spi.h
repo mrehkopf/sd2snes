@@ -59,6 +59,32 @@
 /* Wait until the FPGA has done what the last byte asked for (fpga_spi.c) */
 #define FPGA_WAIT_RDY()    fpga_wait_rdy()
 
+/* MCU_RDY shows the state of the previous request until the FPGA has seen
+   the last byte. In every core, spi.v notices the end of a byte with a
+   three-stage synchronizer and delays cmd_ready/param_ready by two more
+   clocks, then mcu_cmd.v (mcu_rrq/mcu_wrq) and main.v (MCU_RDY) take one
+   clock each: at most 7 FPGA clocks after the last rising SCK edge. The
+   slowest core clock is Cx4's 80 MHz (Mk.II and Mk.III; the others run at
+   84 to 96 MHz), so MCU_RDY drops at most about 88 ns after the end of the
+   frame; the MCU's input synchronizer adds up to 2 cycles. */
+#define FPGA_RDY_LATENCY_NS    (150)
+#define FPGA_RDY_LATENCY_CYCLES \
+  ((FPGA_RDY_LATENCY_NS * (CONFIG_CPU_FREQUENCY / 1000000) + 999) / 1000)
+/* a pass of the delay loop takes at least 3 CPU cycles on Cortex-M3/M4 (subs,
+   and a taken branch: 1 + P cycles with a pipeline refill P of 1 to 3), the
+   last pass 2 (its branch is not taken), more with flash wait states; so n
+   passes take at least 3n - 1 cycles */
+#define FPGA_RDY_LATENCY_LOOPS ((FPGA_RDY_LATENCY_CYCLES + 3) / 3)
+
+/* Wait for MCU_RDY when the last frame is known to be over: after
+   FPGA_RX_BYTE() (it returns once the byte has arrived) or FPGA_TX_SYNC().
+   Inline, for the loops that read cart memory byte by byte. */
+#define FPGA_WAIT_RDY_FRAME_DONE() do {                                         \
+    uint32_t fpga_rdy_loops_ = FPGA_RDY_LATENCY_LOOPS;                        \
+    __asm volatile("1: subs %0, %0, #1\n\tbne 1b" : "+r" (fpga_rdy_loops_) : : "cc"); \
+    while(!BITBAND(FPGA_MCU_RDY_REG->GPIO_I, FPGA_MCU_RDY_BIT)) ;             \
+  } while (0)
+
 /* command parameters */
 #define FPGA_MEM_AUTOINC        (0x8)
 #define FPGA_SDDMA_PARTIAL      (0x4)
