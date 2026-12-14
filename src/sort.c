@@ -35,12 +35,20 @@ int sort_cmp_idx(uint32_t base, unsigned int index1, unsigned int index2) {
   return sort_cmp_elem((void*)&elem1, (void*)&elem2);
 }
 
-int sort_cmp_elem(const void* elem1, const void* elem2) {
-  uint32_t el1 = *(uint32_t*)elem1;
-  uint32_t el2 = *(uint32_t*)elem2;
-  sort_getstring_for_dirent(sort_str1, el1);
-  sort_getstring_for_dirent(sort_str2, el2);
-/*printf("i1=%d i2=%d elem1=%lx elem2=%lx ; compare %s   ---   %s\n", index1, index2, elem1, elem2, sort_str1, sort_str2); */
+/* read the name of a directory entry into buf, a directory's without its
+   trailing slash (names are only compared between two directories or two
+   files, so the slash never takes part) */
+static void sort_load_name(char *buf, uint32_t el) {
+  sort_getstring_for_dirent(buf, el);
+  if (el & 0x40000000) {
+    char *slash = strrchr(buf, '/');
+    if(slash != NULL) *slash = 0;
+  }
+}
+
+/* compare el1, whose name sort_load_name() has put into sort_str1, with el2;
+   el2's name is read only when the entry types don't decide */
+static int sort_cmp_loaded(uint32_t el1, uint32_t el2) {
   /* parent dir is always the first entry */
   if (el1 & 0x80000000) return -1;
   if (el2 & 0x80000000) return 1;
@@ -53,18 +61,17 @@ int sort_cmp_elem(const void* elem1, const void* elem2) {
     return 1;
   }
 
+  sort_load_name(sort_str2, el2);
   if (*sort_str1 == '.') return -1;
   if (*sort_str2 == '.') return 1;
 
-  /* Do not compare trailing slashes of directory names */
-  if ((el1 & 0x40000000) && (el2 & 0x40000000)) {
-    char *str1_slash = strrchr(sort_str1, '/');
-    char *str2_slash = strrchr(sort_str2, '/');
-    if(str1_slash != NULL) *str1_slash = 0;
-    if(str2_slash != NULL) *str2_slash = 0;
-  }
-
   return strcasecmp(sort_str1, sort_str2);
+}
+
+int sort_cmp_elem(const void* elem1, const void* elem2) {
+  uint32_t el1 = *(uint32_t*)elem1;
+  sort_load_name(sort_str1, el1);
+  return sort_cmp_loaded(el1, *(uint32_t*)elem2);
 }
 
 /* get truncated string from database */
@@ -107,18 +114,20 @@ void sort_heapify(uint32_t addr, unsigned int i, unsigned int heapsize)
 }
 
 /* Binary insertion sort of the pointer table in ptrcache. Each comparison
-   reads two names from cart memory, so the count of comparisons is what
-   takes time: at most about n*log2(n), fewer than qsort needs, and n-1 for
-   a directory that is already in order. The moves stay in RAM. */
+   reads a name from cart memory, so the count of comparisons is what takes
+   time: at most about n*log2(n), fewer than qsort needs, and n-1 for a
+   directory that is already in order. The name of the entry being inserted
+   is read once per insertion, not at each comparison. The moves stay in RAM. */
 static void sort_ptrcache(unsigned int size) {
   for(unsigned int i = 1; i < size; i++) {
     uint32_t elem = ptrcache[i];
-    if(sort_cmp_elem(&elem, &ptrcache[i - 1]) >= 0) continue;
+    sort_load_name(sort_str1, elem);
+    if(sort_cmp_loaded(elem, ptrcache[i - 1]) >= 0) continue;
     /* elem goes somewhere in 0..i-1 */
     unsigned int lo = 0, hi = i - 1;
     while(lo < hi) {
       unsigned int mid = (lo + hi) / 2;
-      if(sort_cmp_elem(&elem, &ptrcache[mid]) < 0) hi = mid;
+      if(sort_cmp_loaded(elem, ptrcache[mid]) < 0) hi = mid;
       else lo = mid + 1;
     }
     memmove(&ptrcache[lo + 1], &ptrcache[lo], (i - lo) * sizeof(ptrcache[0]));
