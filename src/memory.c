@@ -167,6 +167,9 @@ void sram_readlongblock(uint32_t* buf, uint32_t addr, uint16_t count) {
   FPGA_DESELECT();
 }
 
+/* aligned(16): the busy-wait loops below must not straddle a 16-byte flash line
+   (LPC175x flash accelerator); where they did, reads were ~67 ns/byte slower */
+__attribute__((aligned(16)))
 uint16_t sram_readblock(void* buf, uint32_t addr, uint16_t size) {
   uint16_t count=size;
   uint8_t* tgt = buf;

@@ -1,3 +1,8 @@
+Unreleased
+==========
+ * [Mk3] Faster MCU reads of SNES memory (such as USB GET): the SPI read
+         loops no longer straddle flash accelerator lines
+
 v1.12.0
 =======
  * [All] Skin support: Palette, Logo graphics, background sprites with optional
