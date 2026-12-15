@@ -85,6 +85,9 @@ uint8_t spi_txrx_byte(uint8_t data) {
   return SPI_REGS->DR;
 }
 
+/* aligned(16): the busy-wait loops below must not straddle a 16-byte flash line
+   (LPC175x flash accelerator); where they did, reads were ~67 ns/byte slower */
+__attribute__((aligned(16)))
 uint8_t spi_rx_byte() {
   /* Wait until SSP is not busy */
   while (BITBAND(SPI_REGS->SR, SPI_BSY)) ;
