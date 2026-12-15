@@ -3,13 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Skin Editor</title>
+<title>Skin Editor · sd2snes / FXPAK Pro</title>
 <meta name="description" content="Make skins for the sd2snes / FXPAK Pro menu.">
-<meta name="theme-color" content="#26233f">
+<meta name="theme-color" content="#fcfcfc">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("sd2snes-skineditor-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48 64x64">
+<link rel="icon" href="icon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="icon-touch-180.png">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="../workbench.css">
 <script src="../skinlib.js"></script>
 <script src="../spritelib.js"></script>
 <script src="../../skinconv.js"></script>
@@ -21,82 +24,83 @@
 </head>
 <body>
 <header class="toolbar">
-  <div class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Skin Editor</span></div>
-  <div class="tb-group">
-    <button type="button" id="new" title="Start again from the built-in look (Undo brings the work back)">New</button>
-    <button type="button" id="file-open" title="Open a skin file, an old menu ROM (menu.bin, m3nu.bin; themed or not) or a theme file (.thm) (Ctrl+O)">Open&hellip;</button>
-    <input type="file" id="open-file" accept=".skin,.bin,.thm" hidden>
-    <span class="name-box">
-      <input type="text" id="file-name" value="my.skin" spellcheck="false" aria-label="File name" title="File name of the skin">
-      <span id="changed-mark" title="Changed since it was opened or saved" hidden>&#9679;</span>
-    </span>
-    <button type="button" id="file-save" class="primary" title="Save the skin file (Ctrl+S)">Save</button>
-    <button type="button" id="file-saveas" title="Save the skin file under another name or in another folder (Ctrl+Shift+S)" hidden>Save as&hellip;</button>
-  </div>
-  <div class="tb-group">
-    <button type="button" id="undo" class="icon" title="Undo (Ctrl+Z)" aria-label="Undo">&#8630;</button>
-    <button type="button" id="redo" class="icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">&#8631;</button>
+  <div class="brand"><img src="icon.svg" alt="" width="48" height="48"><div><strong>Skin Editor</strong><small>sd2snes / FXPAK Pro</small></div></div>
+  <div class="document-tools">
+    <span class="name-box"><input type="text" id="file-name" value="my.skin" spellcheck="false" aria-label="Skin file name"><span id="changed-mark" title="Unsaved changes" hidden>●</span></span>
+    <div class="tb-group file-actions">
+      <button type="button" id="new" title="New skin">New</button>
+      <button type="button" id="file-open" title="Open a skin, project, menu ROM, or theme (Ctrl+O)">Open…</button>
+      <input type="file" id="open-file" accept=".skin,.skinproj,.bin,.thm" hidden>
+      <button type="button" id="file-saveproj" title="Save the project: the skin with its pictures and settings, to go on editing it later">Save project</button>
+    </div>
+    <div class="tb-group history-actions">
+      <button type="button" id="undo" class="icon" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-5 5 5 5M4 10h10a6 6 0 0 1 0 12"/></svg></button>
+      <button type="button" id="redo" class="icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5M20 10H10a6 6 0 0 0 0 12"/></svg></button>
+    </div>
   </div>
   <div class="tb-spacer"></div>
-  <div class="tb-group">
-    <select id="screen" aria-label="Menu screen" title="The menu screen the preview shows"></select>
-    <label class="tb-check" title="Show the bar as it looks while a value is edited"><input type="checkbox" id="active-bar"> Editing a value</label>
-    <button type="button" id="compare" title="Hold to see the built-in look (or hold the B key)">Built-in</button>
-    <button type="button" id="sbg-play" aria-pressed="true" hidden title="The scrolling background moves as in the menu">Pause</button>
-  </div>
-  <div class="tb-group">
-    <button type="button" id="install" hidden title="Install the editor as an app on this computer">Install</button>
-    <button type="button" id="help-toggle" aria-pressed="false" title="Show the explanations in the panels">?</button>
+  <div class="tb-group utility-actions">
+    <button type="button" id="appearance" class="icon" title="Switch color theme" aria-label="Switch color theme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/></svg></button>
+    <button type="button" id="help-toggle" aria-pressed="false" title="Show editing tips">Tips</button>
+    <button type="button" id="install" hidden>Install app</button>
+    <button type="button" id="file-saveas" title="Save as (Ctrl+Shift+S)" hidden>Save as…</button>
+    <button type="button" id="file-save" class="primary" title="Save skin (Ctrl+S)">Save skin</button>
   </div>
 </header>
 
 <main class="workspace">
-  <section id="preview-pane" class="stage" aria-label="Preview">
-    <div class="screen-row">
-      <canvas id="preview" width="512" height="224"></canvas>
-      <canvas id="grad-strip" tabindex="0" aria-label="Background gradient: color stops per screen line"></canvas>
-    </div>
-  </section>
+  <aside class="toolrail" aria-label="Editor tools">
+  <div class="rail-label">Edit skin</div>
+  <nav class="tabbar" role="tablist" aria-label="Edit skin" aria-orientation="vertical">
+<button type="button" role="tab" id="tab-text" aria-controls="pane-text" data-key="1" title="Text colors (1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M12 5v15M8 20h8"/></svg><span>Text colors</span><kbd>1</kbd></button>
+<button type="button" role="tab" id="tab-grad" aria-controls="pane-grad" data-key="2" title="Gradient (2)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 9h14M5 13h14M5 17h14M5 21h14"/></svg><span>Gradient</span><kbd>2</kbd></button>
+<button type="button" role="tab" id="tab-bar" aria-controls="pane-bar" data-key="3" title="Selection (3)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/></svg><span>Selection</span><kbd>3</kbd></button>
+<button type="button" role="tab" id="tab-logo" aria-controls="pane-logo" data-key="4" title="Logo (4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 4 3 4-6 4 6"/></svg><span>Logo</span><kbd>4</kbd></button>
+<button type="button" role="tab" id="tab-sprites" aria-controls="pane-sprites" data-key="5" title="Sprites (5)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h7v7H5zM12 10h7v7h-7zM5 17h7v4H5zM19 3h2v7h-2"/></svg><span>Sprites</span><kbd>5</kbd></button>
+<button type="button" role="tab" id="tab-bg" aria-controls="pane-bg" data-key="6" title="Background (6)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM3 13l9 5 9-5M3 18l9 5 9-5"/></svg><span>Background</span><kbd>6</kbd></button>
+<button type="button" role="tab" id="tab-pal" aria-controls="pane-pal" data-key="7" title="Palette (7)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><span>Palette</span><kbd>7</kbd></button>
+</nav>
+  <div class="rail-footer"><button type="button" id="guide-open" data-open-guide>Help &amp; shortcuts <span aria-hidden="true">↗</span></button><span class="local-label"><i></i> Files stay on this device</span></div>
+</aside>
+<section id="preview-pane" class="stage" aria-label="Live preview">
+  <div class="stage-toolbar"><div class="stage-title"><span class="live-dot"></span><h1>Preview</h1></div><select id="screen" aria-label="Preview screen"></select></div>
+  <div class="preview-viewport"><div class="screen-row">
+    <canvas id="preview" width="512" height="224" aria-label="Live preview of the menu"></canvas>
+    <canvas id="grad-strip" tabindex="0" aria-label="Gradient stops. Click to add, drag to move."></canvas>
+  </div></div>
+  <div class="preview-controls">
+    <label class="tb-check"><input type="checkbox" id="active-bar"> Edit state</label>
+    <button type="button" id="sbg-play" aria-pressed="true" hidden>Pause</button>
+    <button type="button" id="compare" title="Hold to compare with the default skin (B)">Compare <kbd>B</kbd></button>
+  </div>
+</section>
 
   <aside id="panel" class="inspector">
-    <nav class="tabbar" role="tablist" aria-label="Parts of the skin">
-      <button type="button" role="tab" id="tab-text" aria-controls="pane-text" data-key="1">Text</button>
-      <button type="button" role="tab" id="tab-grad" aria-controls="pane-grad" data-key="2">Gradient</button>
-      <button type="button" role="tab" id="tab-bar" aria-controls="pane-bar" data-key="3">Bar</button>
-      <button type="button" role="tab" id="tab-logo" aria-controls="pane-logo" data-key="4">Logo</button>
-      <button type="button" role="tab" id="tab-sprites" aria-controls="pane-sprites" data-key="5">Sprites</button>
-      <button type="button" role="tab" id="tab-bg" aria-controls="pane-bg" data-key="6">Background</button>
-      <button type="button" role="tab" id="tab-pal" aria-controls="pane-pal" data-key="7">Palette</button>
-    </nav>
 
     <div class="pane" id="pane-text" role="tabpanel" aria-labelledby="tab-text">
-      <p class="note help">Each palette has a fill, an outline and a shade color. With "Auto", the outline
-        and the shade follow the fill: they are the fill mixed with the "toward" color, by the
-        contrast (the shade by a little over a quarter of it). The built-in colors are mixed toward
-        black at 80%.</p>
+      <div class="pane-heading"><h2>Text colors</h2><p>Colors for menu text and labels.</p></div>
+      <p class="note help">Auto keeps the outline and shadow in sync with the fill. Adjust contrast and the blend color below. Palette 4 isn't listed: on the SNES it shows palette 1 in every other column and the B and Y button colors in the others, so it can't be set on its own (the menu doesn't use it).</p>
       <div class="row">
         <label for="text-contrast">Contrast</label>
         <input type="range" id="text-contrast" min="0" max="100" step="1">
         <span id="text-contrast-val" class="c5"></span>
-        <label>toward <button type="button" class="swatch" id="text-toward" title="The color the outline and shade are mixed toward"></button></label>
+        <label>Blend with <button type="button" class="swatch" id="text-toward" title="The color the outline and shade are mixed toward"></button></label>
       </div>
       <table id="text-colors">
-        <thead><tr><th></th><th></th><th>Fill</th><th>Outline</th><th>Shade</th><th>Auto</th></tr></thead>
+        <thead><tr><th></th><th></th><th>Fill</th><th>Outline</th><th>Shadow</th><th>Auto</th></tr></thead>
         <tbody></tbody>
       </table>
       <div class="pane-foot">
-        <button type="button" id="text-revert" title="Back to the text colors of the opened skin (or the built-in look)">Revert text colors</button>
+        <button type="button" id="text-revert" class="reset" title="Back to the text colors of the opened skin (or the built-in look)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>Reset text colors</button>
       </div>
     </div>
 
     <div class="pane" id="pane-grad" role="tabpanel" aria-labelledby="tab-grad" hidden>
-      <p class="note help">The strip beside the preview shows the background color of every screen line.
-        Click it to add a color stop there; drag a stop to move it (with Shift: all stops); drag it
-        off to the side or press Delete to remove it; double-click it for its color.</p>
-      <p class="note hint">Click the strip beside the preview to add a stop; drag stops to move them.</p>
-      <p id="grad-custom" class="note" hidden>This skin's gradient changes other colors than the
-        background too, so it can't be shown as stops.
-        <button type="button" id="grad-tostops">Replace it with stops</button></p>
+      <div class="pane-heading"><h2>Gradient</h2><p>Colors behind the menu.</p></div>
+      <p class="note help">Click the strip beside the preview to add a stop. Drag to move it, double-click to change its color, or press Delete to remove it. Hold Shift to move all stops.</p>
+      <p class="note hint">Add a stop on the preview strip, then drag to position it.</p>
+      <p id="grad-custom" class="note" hidden>This gradient affects multiple colors. Convert it to edit individual stops.
+        <button type="button" id="grad-tostops">Convert to stops</button></p>
       <div id="grad-sel" class="subgroup"></div>
       <div class="row">
         <span>All stops</span>
@@ -105,22 +109,21 @@
         <button type="button" id="grad-simple" title="Replace the gradient with one from the top of the text area to the bottom">Two stops</button>
       </div>
       <div class="pane-foot">
-        <button type="button" id="grad-revert" title="Back to the gradient of the opened skin (or the built-in look)">Revert gradient</button>
+        <button type="button" id="grad-revert" class="reset" title="Back to the gradient of the opened skin (or the built-in look)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>Reset gradient</button>
       </div>
     </div>
 
     <div class="pane" id="pane-bar" role="tabpanel" aria-labelledby="tab-bar" hidden>
-      <p class="note help">The bar is drawn with color math: on each of its lines, a color is added to the
-        screen or subtracted from it, optionally halved (with add: the average). Select lines on the
-        left (Shift: a range, Ctrl: one more) and change them together.</p>
-      <div class="segmented" role="radiogroup" aria-label="Look of the bar">
+      <div class="pane-heading"><h2>Selection</h2><p>The highlighted menu item.</p></div>
+      <p class="note help">Select a line to edit it. Shift selects a range; Ctrl adds individual lines. Blend and Mirror work on the selected lines.</p>
+      <div class="segmented" role="radiogroup" aria-label="Selection state">
         <label><input type="radio" name="bar-look" value="normal" checked><span>Normal</span></label>
-        <label><input type="radio" name="bar-look" value="active"><span>While editing a value</span></label>
+        <label><input type="radio" name="bar-look" value="active"><span>Editing</span></label>
       </div>
       <div class="row">
         <label for="bar-height">Height</label>
         <input type="number" id="bar-height" min="1" max="16">
-        <label for="bar-offset">First line</label>
+        <label for="bar-offset">Offset</label>
         <input type="number" id="bar-offset" min="-16" max="16" title="relative to the top line of the text row">
       </div>
       <div class="bar-editor">
@@ -135,7 +138,7 @@
               <option value="64">Add, halved</option>
               <option value="128">Subtract</option>
               <option value="192">Subtract, halved</option>
-              <option value="-1" hidden>(different)</option>
+              <option value="-1" hidden>Mixed</option>
             </select>
           </div>
           <div class="row">
@@ -145,31 +148,30 @@
             <label title="Sprites in palettes 4-7"><input type="checkbox" id="bar-spr"> sprites</label>
           </div>
           <div class="row">
-            <button type="button" id="bar-all">All lines</button>
+            <button type="button" id="bar-all">Select all</button>
             <button type="button" id="bar-blend" title="The colors of the selected lines go from the first one's to the last one's">Blend</button>
             <button type="button" id="bar-mirror" title="The lower half becomes the mirror image of the upper half">Mirror</button>
-            <button type="button" id="bar-copy" title="Copy these lines to the other look of the bar">Copy to other look</button>
+            <button type="button" id="bar-copy" title="Copy these lines to the other look of the bar">Copy to other state</button>
           </div>
         </div>
       </div>
       <canvas id="bar-zoom" width="200" height="40" aria-label="The bar, enlarged"></canvas>
       <div class="pane-foot">
-        <button type="button" id="bar-revert" title="Back to the bar of the opened skin (or the built-in look)">Revert bar</button>
+        <button type="button" id="bar-revert" class="reset" title="Back to the bar of the opened skin (or the built-in look)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>Reset selection</button>
       </div>
     </div>
 
     <div class="pane" id="pane-logo" role="tabpanel" aria-labelledby="tab-logo" hidden>
-      <p class="note help">Any picture the browser opens. The logo is 256 &times; 56 pixels: place the
-        picture in the frame (drag it, change its size), and its colors are reduced to the ones the
-        menu leaves free. Transparent pixels show the gradient. Below the frame: the part of the
-        picture that doesn't go into the logo; it can become sprites.</p>
-      <div class="row">
-        <button type="button" id="logo-open">Open a picture&hellip;</button>
+      <div class="pane-heading"><h2>Logo</h2><p>The image at the top of the menu.</p></div>
+      <p class="note help">The logo area is 256 × 56 pixels. Drag your image in the preview to position it. A picture no bigger than the screen (256 × 224) starts at 100%, a bigger one is fitted into the logo area. Transparent areas reveal the gradient; overflow can become sprites or the background.</p>
+      <div class="row pick-row">
+        <button type="button" id="logo-open">Choose image…</button>
         <input type="file" id="logo-file" accept="image/*" hidden>
+        <button type="button" id="logo-remove" class="icon" title="Remove the logo (the logo area shows the gradient)" aria-label="Remove the logo">✕</button>
       </div>
       <div id="logo-place" hidden>
         <canvas id="logo-canvas" width="256" height="112" aria-label="The picture in the logo frame"></canvas>
-        <div class="row">
+        <div class="row slider-row">
           <label for="logo-zoom">Size</label>
           <input type="range" id="logo-zoom" min="-500" max="300" step="1">
           <span id="logo-zoom-val" class="c5"></span>
@@ -182,29 +184,28 @@
         </div>
         <div class="row" id="logo-below" hidden>
           <span id="logo-below-text" class="note"></span>
-          <button type="button" id="logo-tospr" title="The part of the picture below the frame as sprites (Sprites tab)">Make sprites of it</button>
+          <button type="button" id="logo-tospr" title="The part of the picture below the frame as sprites (Sprites tab)">Use overflow as sprites</button>
+          <button type="button" id="logo-tobg" title="The part of the picture below the frame as the scrolling background (Background tab)">Use overflow as background</button>
         </div>
       </div>
       <div class="row" id="logo-dither-row" hidden>
         <label for="logo-dither">Dithering</label>
-        <select id="logo-dither" title="How the colors the logo can't have are made of the ones it has"></select>
+        <select id="logo-dither" title="Blend nearby colors to simulate more detail"></select>
         <label for="logo-amount">Strength</label>
         <input type="range" id="logo-amount" min="0" max="200" step="5">
         <span id="logo-amount-val" class="c5"></span>
       </div>
       <p id="logo-info" class="note"></p>
       <div class="pane-foot">
-        <button type="button" id="logo-revert" title="Back to the logo of the opened skin (or the built-in one)">Revert logo</button>
+        <button type="button" id="logo-revert" class="reset" title="Back to the logo of the opened skin (or the built-in one)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>Reset logo</button>
       </div>
     </div>
 
     <div class="pane" id="pane-sprites" role="tabpanel" aria-labelledby="tab-sprites" hidden>
-      <p class="note help">Sprites are pictures that stay where they are, in front of the text or behind it.
-        Add a picture with transparent parts (PNG): the editor cuts it into sprites of 16&times;16 and
-        32&times;32 pixels and gives them colors from sprite palettes 4-7, which the selection bar lights
-        up. Drag a picture in the preview to move it. The list goes from front to back.</p>
+      <div class="pane-heading"><h2>Sprites</h2><p>Images layered above or below the menu.</p></div>
+      <p class="note help">Drag an image in the preview to position it. The list runs from front to back. Use transparent PNGs to keep the menu visible.</p>
       <div class="row">
-        <button type="button" id="spr-add">Add a picture&hellip;</button>
+        <button type="button" id="spr-add">Add image…</button>
         <input type="file" id="spr-file" accept="image/*" hidden>
       </div>
       <ul id="spr-list" class="spr-list" aria-label="Sprite pictures, front first"></ul>
@@ -212,9 +213,9 @@
         <div class="row">
           <label for="spr-prio">Layer</label>
           <select id="spr-prio">
-            <option value="3">In front of the text</option>
-            <option value="1">Behind the text</option>
-            <option value="0">Behind the text and the logo</option>
+            <option value="3">Above text</option>
+            <option value="1">Below text</option>
+            <option value="0">Below text and logo</option>
           </select>
         </div>
         <div class="row">
@@ -231,41 +232,40 @@
         </div>
         <div class="row" id="spr-dither-row">
           <label for="spr-dither">Dithering</label>
-          <select id="spr-dither" title="How the colors the sprites can't have are made of the ones they have"></select>
+          <select id="spr-dither" title="Blend nearby colors to simulate more detail"></select>
           <label for="spr-amount">Strength</label>
           <input type="range" id="spr-amount" min="0" max="200" step="5">
           <span id="spr-amount-val" class="c5"></span>
         </div>
       </div>
+      <div class="chart-head"><span class="strong">Sprite budget</span><span class="note">tiles per scanline</span></div>
+      <p class="note help">The red line marks the 34-tile limit. Gray is the background; blue is your sprites. Red bars indicate overflow.</p>
       <canvas id="spr-lines" width="224" height="44" aria-label="Sprite tiles on each screen line"></canvas>
       <ul id="spr-info" class="stats"></ul>
       <div class="pane-foot">
-        <button type="button" id="spr-revert" title="Back to the sprites of the opened skin (or the built-in ones)">Revert sprites</button>
+        <button type="button" id="spr-revert" class="reset" title="Back to the sprites of the opened skin (or the built-in ones)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>Reset sprites</button>
       </div>
     </div>
 
     <div class="pane" id="pane-bg" role="tabpanel" aria-labelledby="tab-bg" hidden>
-      <p class="note help">A picture that repeats and moves behind the text, made of sprites of
-        32&times;32 pixels. It fills the screen from a line on (below the logo, or all of it) and repeats
-        every 32, 64, 128 or 256 pixels: a picture that tiles makes a seamless background. Transparent
-        parts show the gradient. Equal blocks of 32&times;32 pixels are stored once, so a pattern can be
-        bigger than the 28 different blocks there is room for.</p>
-      <div class="row">
-        <button type="button" id="bg-open">Open a picture&hellip;</button>
+      <div class="pane-heading"><h2>Background</h2><p>Add a repeating, scrolling image.</p></div>
+      <p class="note help">Choose a seamless image for a repeating background. Transparent areas reveal the gradient. Adjust its size and movement below.</p>
+      <div class="row pick-row">
+        <button type="button" id="bg-open">Choose image…</button>
         <input type="file" id="bg-file" accept="image/*" hidden>
-        <button type="button" id="bg-remove">Remove the background</button>
+        <button type="button" id="bg-remove" class="icon" title="Remove the background (no scrolling background)" aria-label="Remove the background">✕</button>
       </div>
       <p id="bg-state" class="note"></p>
       <div id="bg-pic" hidden>
         <canvas id="bg-canvas" width="256" height="256" aria-label="The background: the picture repeated over 256 by 256 pixels"></canvas>
         <div class="row">
-          <label for="bg-rw">Repeats every</label>
+          <label for="bg-rw">Repeat size</label>
           <select id="bg-rw"><option>32</option><option>64</option><option>128</option><option>256</option></select>
           &times;
-          <select id="bg-rh" aria-label="Repeats every ... pixels down"><option>32</option><option>64</option><option>128</option><option>256</option></select>
+          <select id="bg-rh" aria-label="Repeat size ... pixels down"><option>32</option><option>64</option><option>128</option><option>256</option></select>
           pixels
         </div>
-        <div class="row">
+        <div class="row slider-row">
           <label for="bg-zoom">Size</label>
           <input type="range" id="bg-zoom" min="-500" max="300" step="1">
           <span id="bg-zoom-val" class="c5"></span>
@@ -276,9 +276,9 @@
           <button type="button" id="bg-1to1" title="One picture pixel per screen pixel">100%</button>
           <label title="Off: every pixel takes the nearest picture pixel (for pixel art)"><input type="checkbox" id="bg-smooth"> Smooth scaling</label>
         </div>
-        <div class="row">
+        <div class="row" id="bg-dither-row">
           <label for="bg-dither">Dithering</label>
-          <select id="bg-dither" title="How the colors the background can't have are made of the ones it has"></select>
+          <select id="bg-dither" title="Blend nearby colors to simulate more detail"></select>
           <label for="bg-amount">Strength</label>
           <input type="range" id="bg-amount" min="0" max="200" step="5">
           <span id="bg-amount-val" class="c5"></span>
@@ -286,52 +286,60 @@
       </div>
       <div id="bg-motion" hidden>
         <div class="row speed">
-          <label for="bg-dx">Sideways</label>
+          <label for="bg-dx">Horizontal</label>
           <input type="range" id="bg-dx" min="-512" max="512" step="4">
           <input type="number" id="bg-dx-num" min="-127" max="127" step="0.00390625" title="Pixels per frame to the right (negative: to the left)">
           <span class="unit">px/frame</span>
-          <button type="button" id="bg-dx-still" title="No sideways movement">Still</button>
+          <button type="button" id="bg-dx-still" title="No sideways movement">Stop</button>
         </div>
         <p id="bg-dx-val" class="note speed-note"></p>
         <div class="row speed">
-          <label for="bg-dy">Up and down</label>
+          <label for="bg-dy">Vertical</label>
           <input type="range" id="bg-dy" min="-512" max="512" step="4">
           <input type="number" id="bg-dy-num" min="-127" max="127" step="0.00390625" title="Pixels per frame up (negative: down)">
           <span class="unit">px/frame</span>
-          <button type="button" id="bg-dy-still" title="No movement up or down">Still</button>
+          <button type="button" id="bg-dy-still" title="No movement up or down">Stop</button>
         </div>
         <p id="bg-dy-val" class="note speed-note"></p>
         <div class="row">
-          <label for="bg-first">From line</label>
+          <label for="bg-first">Start line</label>
           <input type="number" id="bg-first" min="0" max="127">
-          <label title="The background starts at the top and shows through the transparent parts of the logo"><input type="checkbox" id="bg-logo"> Behind the logo too</label>
+          <label title="The background starts at the top and shows through the transparent parts of the logo"><input type="checkbox" id="bg-logo"> Include logo area</label>
         </div>
       </div>
       <ul id="bg-info" class="stats"></ul>
       <div class="pane-foot">
-        <button type="button" id="bg-revert" title="Back to the background of the opened skin">Revert background</button>
+        <button type="button" id="bg-revert" class="reset" title="Back to the background of the opened skin (a new skin has none)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>Reset background</button>
       </div>
     </div>
 
     <div class="pane" id="pane-pal" role="tabpanel" aria-labelledby="tab-pal" hidden>
-      <p class="note help">All 256 colors of the skin (CGRAM): rows 0-7 are the background palettes (text, buttons,
-        logo), rows 8-15 the sprite palettes 0-7 (the bar lights up 4-7). Point at a color to see what
-        it is for.</p>
+      <div class="pane-heading"><h2>Palette</h2><p>All 256 colors in this skin.</p></div>
+      <p class="note help">Hover over a color to see where it is used. Click to edit it.</p>
       <canvas id="pal-canvas" width="256" height="256" aria-label="The 256 colors of the skin, 16 per row"></canvas>
       <p id="pal-info" class="note">&nbsp;</p>
     </div>
   </aside>
 </main>
 
-<footer class="statusbar">
+<footer class="statusbar"><span class="status-ready"><i></i><span id="document-status">Ready</span></span>
   <span id="file-info" class="note"></span>
-  <span class="sb-spacer"></span>
+  <span class="sb-spacer"></span><button type="button" class="mobile-help" data-open-guide>Help</button><span class="hardware-label">sd2snes · FXPAK Pro</span>
   <button type="button" id="notes-toggle" class="sb-button" aria-expanded="false" aria-controls="notes-pop" hidden></button>
   <div id="notes-pop" class="notes-pop" hidden>
     <ul id="file-notes" class="notes"></ul>
   </div>
 </footer>
+<dialog id="guide" aria-labelledby="guide-title">
+  <form method="dialog"><button class="dialog-close icon" aria-label="Close help">×</button></form>
+  <div class="dialog-brand"><img src="icon.svg" width="56" height="56" alt=""><div><h2 id="guide-title">Skin Editor help</h2><p>Skin Editor for sd2snes &amp; FXPAK Pro</p></div></div>
+  <h3>Use your skin</h3><ol><li>Save your <code>.skin</code> file.</li><li>Copy it to <code>/sd2snes/skins/</code> on your SD card.</li><li>On your console, select it under <strong>Configuration → Skin</strong>.</li></ol><p class="note">Requires firmware 1.12.0 or later.</p>
+  <h3>Continue later</h3><p class="note">A skin file has only what the menu needs, not your pictures. <strong>Save project</strong> keeps the skin with its pictures and settings in a <code>.skinproj</code> file; open it to go on editing. It stays on your computer: the SD card needs only the <code>.skin</code> file.</p>
+  <h3>Keyboard shortcuts</h3><dl class="shortcut-list"><dt>Open / Save</dt><dd><kbd>Ctrl</kbd> + <kbd>O</kbd> / <kbd>S</kbd></dd><dt>Undo / Redo</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Shift</kbd> + <kbd>Z</kbd></dd><dt>Switch tools</dt><dd><kbd>1</kbd> – <kbd>7</kbd></dd><dt>Compare with default</dt><dd>Hold <kbd>B</kbd></dd></dl>
+  <h3>In the preview</h3><p class="note">Click the logo, a sprite or the background to edit it (its tool opens); drag it to move it.</p><p class="note">Use ⌘ instead of Ctrl on a Mac. Turn on Tips for help with each tool.</p>
+</dialog>
 <script src="../editor.js"></script>
 <script src="app.js"></script>
+<script src="../workbench.js"></script>
 </body>
 </html>

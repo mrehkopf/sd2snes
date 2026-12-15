@@ -3,15 +3,15 @@
  * preview always in view, one part of the skin at a time in the panel.
  */
 :root {
-  --bg: #e9e9ee;
-  --fg: #1d1d24;
-  --muted: #5d5d6b;
-  --panel: #f8f8fb;
-  --bar: #f1f1f5;
-  --stage: #cfcfd8;
-  --line: #d0d0d9;
-  --hover: #e2e2ea;
-  --accent: #4f43ae;
+  --bg: #e9e9e9;
+  --fg: #1d1d1d;
+  --muted: #5d5d5d;
+  --panel: #f8f8f8;
+  --bar: #f1f1f1;
+  --stage: #cfcfcf;
+  --line: #d0d0d0;
+  --hover: #e2e2e2;
+  --accent: #005a5a;
   --accent-fg: #ffffff;
   --warn: #a33a00;
   --sel: #ffcc00;
@@ -19,17 +19,17 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1b1b22;
-    --fg: #e6e6ee;
-    --muted: #a0a0b0;
-    --panel: #23232b;
-    --bar: #2a2a33;
-    --stage: #121217;
-    --line: #3a3a46;
-    --hover: #34343f;
-    --accent: #8c82e6;
-    --accent-fg: #101014;
-    --warn: #ff9a5c;
+    --bg: #1b1b1b;
+    --fg: #e6e6e6;
+    --muted: #a0a0a0;
+    --panel: #232323;
+    --bar: #2a2a2a;
+    --stage: #121212;
+    --line: #3a3a3a;
+    --hover: #343434;
+    --accent: #a9cd16;
+    --accent-fg: #101010;
+    --warn: #ff5500;
     color-scheme: dark;
   }
 }
@@ -88,6 +88,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
 .brand img { display: block; }
+.toolbar.compact .brand span { display: none; }   /* app.js, when the row is full */
+.toolbar.wrap { flex-wrap: wrap; row-gap: 6px; }
 .tb-group { display: flex; align-items: center; gap: 6px; }
 .tb-spacer { flex: 1; }
 .tb-check { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -345,9 +347,11 @@ canvas.cp-dropping { cursor: crosshair; }
 .spr-empty { color: var(--muted); font-size: 13px; cursor: default; }
 .spr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spr-thumb { width: 64px; height: 32px; flex: none; image-rendering: pixelated; border-radius: 2px;
-  background: repeating-conic-gradient(#2a2a32 0 25%, #3a3a44 0 50%) 0 0 / 8px 8px; }
+  background: repeating-conic-gradient(#2a2a2a 0 25%, #3a3a3a 0 50%) 0 0 / 8px 8px; }
 .spr-list button.icon { padding: 0 6px; min-width: 26px; }
-#spr-lines { display: block; width: 100%; height: 44px; image-rendering: pixelated; margin: 8px 0 2px;
+.chart-head { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 0; }
+.chart-head .note { margin: 0; font-size: 12px; }
+#spr-lines { display: block; width: 100%; height: 44px; image-rendering: pixelated; margin: 4px 0 2px;
   border: 1px solid var(--line); border-radius: 3px; }
 #bg-canvas { display: block; width: 256px; max-width: 100%; aspect-ratio: 1; image-rendering: pixelated;
   cursor: move; touch-action: none; margin: 6px 0; border-radius: 3px; }

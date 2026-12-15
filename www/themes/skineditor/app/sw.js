@@ -3,7 +3,7 @@
  * network first, so a changed file shows at once; the answer is kept, and
  * without network (or after 4 seconds without an answer) the kept copy
  * answers instead. app.js puts the files of the first visit into the cache.
- * Its scope is the app folder: the page one folder up isn't affected.
+ * Its scope is the app folder (the page one folder up only forwards to it).
  */
 'use strict';
 var CACHE = 'sd2snes-skineditor-app';
@@ -21,7 +21,10 @@ function respond(req) {
     function kept() {
       return cache.match(req, { ignoreSearch: true });
     }
-    var net = fetch(req).then(function (res) {
+    // no-cache: the browser's cache would answer by itself for a while
+    // (servers rarely say how long a file stays fresh); this way it asks
+    // the server, which answers "not modified" when nothing changed
+    var net = fetch(req, { cache: 'no-cache' }).then(function (res) {
       if (res.ok && res.type === 'basic') {
         cache.put(req, res.clone());
       }

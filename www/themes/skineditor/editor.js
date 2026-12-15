@@ -23,8 +23,8 @@
     'Palette 4', 'Palette 5', 'Greyed-out windows', 'Palette 7'
   ];
   var CURVE_NAMES = [
-    ['linear', 'Linear'], ['flat', 'Flat (hard edge at the next stop)'], ['in', 'Ease in (quadratic)'],
-    ['out', 'Ease out (quadratic)'], ['smooth', 'Smooth (S-curve)']
+    ['linear', 'Linear'], ['flat', 'Step'], ['in', 'Ease in'],
+    ['out', 'Ease out'], ['smooth', 'Smooth (S-curve)']
   ];
   var SAMPLE = 'Abc 123/';
 
@@ -221,7 +221,7 @@
     var lg = state.logo;
     if (lg && lg.levels) {
       d.logo = { w: lg.levels[0].w, h: lg.levels[0].h, place: lg.place, dither: lg.dither };
-    } else if (state.logoHint) {
+    } else if (state.logoHint && !(lg && lg.blank)) {
       d.logo = state.logoHint;
     }
     if (state.spr && sprOut && sprOut.changed) {
@@ -323,9 +323,10 @@
       return (counts[k] > 1 ? k + ' ×' + counts[k] : k) + (k === L.EDIT_ID ? ' (editor settings)' : '');
     });
     var big = cur.bytes.length >= MAX_SIZE;
-    $('file-info').textContent = cur.bytes.length + ' bytes' + (list.length ? ': ' + list.join(', ') : ' (the built-in look)') +
-      (big ? ' – too large: the menu ignores skins of 64 KB or more.' : '') +
-      (editDropped ? ' The editor settings are left out, as they would make the skin too large.' : '');
+    $('file-info').textContent = (cur.bytes.length < 1024 ? cur.bytes.length + ' B' : (cur.bytes.length / 1024).toFixed(1) + ' KB') + ' / 64 KB' +
+      (big ? ' — Skin exceeds the size limit' : '') +
+      (editDropped ? ' — Editor settings omitted to fit' : '');
+    $('file-info').title = cur.bytes.length + ' bytes' + (list.length ? ' · ' + list.join(', ') : ' · Default skin');
     $('file-info').className = big ? 'note warn' : 'note';
     $('sbg-play').hidden = !cur.m.sbg;
   }
@@ -406,92 +407,54 @@
   }
   function store(withPicture) {
     try {
-      var lg = state.logo;
-      localStorage.setItem(STORE_KEY, JSON.stringify({
-        name: $('file-name').value,
-        base: state.base.map(function (c) { return { id: c.id, version: c.version, payload: b64(c.payload) }; }),
-        cgram: state.cgram ? Array.from(state.cgram) : null,
-        textAuto: state.textAuto,
-        textMix: state.textMix,
-        grad: state.grad,
-        bar: state.bar,
-        logoHint: state.logoHint,
-        spr: state.spr,
-        sprHint: state.sprHint,
-        bgHint: state.bgHint,
-        pics: withPicture ? sprPictures() : {},
-        doc: { id: state.doc.id, saved: state.doc.saved ? b64(state.doc.saved) : null },
-        logo: lg && lg.rgba ? { place: lg.place, rgba: b64(lg.rgba), dither: lg.dither,
-                     src: withPicture && lg.src && lg.src.length < MAX_SOURCE ? lg.src : null } : null
-      }));
+      localStorage.setItem(STORE_KEY, JSON.stringify(workData(withPicture ? 'small' : 'none')));
       return true;
     } catch (e) {
       return false;             // no storage (private window, blocked, full)
     }
   }
+  // the work as plain data: the opened skin, the changes, and the pictures
+  // they are made from (pictures: 'all', 'small' (up to MAX_SOURCE, for the
+  // browser storage) or 'none'). A project file is the same (projectBytes).
+  function workData(pictures) {
+    function keep(src) {
+      return !!src && (pictures === 'all' || pictures === 'small' && src.length < MAX_SOURCE);
+    }
+    var lg = state.logo;
+    var pp = {};
+    Object.keys(pics).forEach(function (pid) {
+      if (usesPid(state.spr, pid) && keep(pics[pid].src)) {
+        pp[pid] = pics[pid].src;
+      }
+    });
+    return {
+      name: $('file-name').value,
+      base: state.base.map(function (c) { return { id: c.id, version: c.version, payload: b64(c.payload) }; }),
+      cgram: state.cgram ? Array.from(state.cgram) : null,
+      textAuto: state.textAuto,
+      textMix: state.textMix,
+      grad: state.grad,
+      bar: state.bar,
+      logoHint: state.logoHint,
+      spr: state.spr,
+      sprHint: state.sprHint,
+      bgHint: state.bgHint,
+      pics: pp,
+      doc: { id: state.doc.id, saved: state.doc.saved ? b64(state.doc.saved) : null },
+      logo: lg && lg.rgba ? { place: lg.place, rgba: b64(lg.rgba), dither: lg.dither, blank: !!lg.blank,
+                   src: keep(lg.src) ? lg.src : null } : null
+    };
+  }
   function restore() {
+    var d;
     try {
-      var d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-      if (!d || !d.base) {
+      d = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    } catch (e) {
+      return false;
+    }
+    try {
+      if (!useWork(d, true)) {
         return false;
-      }
-      reset(d.name, d.base.map(function (c) { return { id: c.id, version: c.version, payload: unb64(c.payload) }; }));
-      state.cgram = d.cgram ? new Uint16Array(d.cgram) : null;
-      state.textAuto = d.textAuto || null;
-      state.textMix = d.textMix || state.textMix;
-      state.grad = d.grad;
-      state.bar = d.bar;
-      state.logoHint = d.logoHint || null;
-      state.sprHint = d.sprHint || null;
-      state.bgHint = d.bgHint || null;
-      if (d.spr && Array.isArray(d.spr.groups)) {
-        state.spr = d.spr;
-        // groups whose picture wasn't kept are gone
-        state.spr.groups = state.spr.groups.filter(function (g) {
-          return g.kind !== 'pic' || g.fromLogo || (d.pics && d.pics[g.pid]);
-        });
-        if (state.spr.bg && state.spr.bg.kind === 'pic' && !(d.pics && d.pics[state.spr.bg.pid])) {
-          state.spr.bg = null;
-        }
-        Object.keys(d.pics || {}).forEach(function (pid) {
-          if (usesPid(state.spr, pid)) {
-            reloadPicture(pid, d.pics[pid]);
-          }
-        });
-      } else if (d.logo && d.logo.keepSprites === false) {
-        // kept by an older version, where a new logo took the sprites away
-        state.spr = { groups: [], bg: null, sel: 0 };
-      }
-      if (d.doc && d.doc.id) {
-        state.doc.id = d.doc.id;
-        state.doc.saved = d.doc.saved ? unb64(d.doc.saved) : null;
-      }
-      if (d.logo) {
-        state.logo = { place: d.logo.place, rgba: unb64(d.logo.rgba),
-                       dither: d.logo.dither || { dither: 'none', amount: 1 },
-                       src: d.logo.src, levels: null, tiles: null, palette: null };
-        makeSprites();
-        evaluate();
-        makeLogo();
-        if (d.logo.src) {
-          var img = new Image();
-          img.onload = function () {
-            if (state.logo && state.logo.src === d.logo.src) {
-              state.logo.levels = pictureLevels(img);
-              // the undo steps from before have the picture too
-              steps.forEach(function (s) {
-                if (s.logo && s.logo.src === d.logo.src && !s.logo.levels) {
-                  s.logo.levels = state.logo.levels;
-                }
-              });
-              refreshLogo();
-              if (hasLogoSprites()) {
-                sprChanged(true);
-              }
-            }
-          };
-          img.src = d.logo.src;
-        }
       }
       refreshAll();
       if (!state.doc.saved) {
@@ -501,6 +464,188 @@
     } catch (e) {
       return false;
     }
+  }
+  // the work from workData's data in place of the open one (sameDoc: the
+  // document's ID too, for the browser storage; else it is a new
+  // document). false, and nothing changed, if d is no such data; the
+  // number of sprite pictures left out (not in d) otherwise. Pictures are
+  // decoded after it returns; the caller does refreshAll.
+  function useWork(d, sameDoc) {
+    if (!d || !Array.isArray(d.base) || !d.base.every(function (c) { return c && typeof c.id === 'string' && typeof c.payload === 'string'; })) {
+      return false;
+    }
+    var base = d.base.map(function (c) { return { id: c.id, version: c.version, payload: unb64(c.payload) }; });
+    var saved = d.doc && d.doc.saved ? unb64(d.doc.saved) : null;
+    var rgba = d.logo ? unb64(d.logo.rgba) : null;
+    if (rgba && rgba.length !== 256 * 56 * 4 || d.logo && (!rgba || !d.logo.place)) {
+      return false;
+    }
+    var lost = 0;
+    var dpics = {};
+    Object.keys(d.pics || {}).forEach(function (pid) {
+      if (picSrc(d.pics[pid])) {
+        dpics[pid] = d.pics[pid];
+      }
+    });
+    reset(d.name, base);
+    state.cgram = d.cgram ? new Uint16Array(d.cgram) : null;
+    state.textAuto = d.textAuto || null;
+    state.textMix = d.textMix || state.textMix;
+    state.grad = d.grad;
+    state.bar = d.bar;
+    state.logoHint = d.logoHint || null;
+    state.sprHint = d.sprHint || null;
+    state.bgHint = d.bgHint || null;
+    if (d.spr && Array.isArray(d.spr.groups)) {
+      state.spr = d.spr;
+      // groups whose picture wasn't kept are gone
+      state.spr.groups = state.spr.groups.filter(function (g) {
+        var ok = g.kind !== 'pic' || g.fromLogo || !!dpics[g.pid];
+        lost += ok ? 0 : 1;
+        return ok;
+      });
+      if (state.spr.bg && state.spr.bg.kind === 'pic' && !dpics[state.spr.bg.pid]) {
+        state.spr.bg = null;
+        lost++;
+      }
+      state.spr.sel = Math.max(0, Math.min(state.spr.sel | 0, state.spr.groups.length - 1));
+      Object.keys(dpics).forEach(function (pid) {
+        if (usesPid(state.spr, pid)) {
+          reloadPicture(pid, dpics[pid]);
+        }
+      });
+    } else if (d.logo && d.logo.keepSprites === false) {
+      // kept by an older version, where a new logo took the sprites away
+      state.spr = { groups: [], bg: null, sel: 0 };
+    }
+    if (sameDoc && d.doc && d.doc.id) {
+      state.doc.id = d.doc.id;
+    }
+    state.doc.saved = saved;
+    if (d.logo && d.logo.src && !picSrc(d.logo.src)) {
+      lost++;                   // (the logo stays as it was made, without its picture)
+    }
+    if (d.logo) {
+      state.logo = { place: d.logo.place, rgba: rgba, blank: !!d.logo.blank,
+                     dither: d.logo.dither || { dither: 'none', amount: 1 },
+                     src: picSrc(d.logo.src) ? d.logo.src : null, levels: null, tiles: null, palette: null };
+      makeSprites();
+      evaluate();
+      makeLogo();
+      if (state.logo.src) {
+        var img = new Image();
+        img.onload = function () {
+          if (state.logo && state.logo.src === d.logo.src) {
+            state.logo.levels = pictureLevels(img);
+            // the undo steps from before have the picture too
+            steps.forEach(function (s) {
+              if (s.logo && s.logo.src === d.logo.src && !s.logo.levels) {
+                s.logo.levels = state.logo.levels;
+              }
+            });
+            refreshLogo();
+            if (hasLogoSprites()) {
+              sprChanged(true);
+            }
+          }
+        };
+        img.src = d.logo.src;
+      }
+    }
+    return { lost: lost };
+  }
+
+  // a picture as the editor keeps it: in the data, never fetched from
+  // elsewhere
+  function picSrc(src) {
+    return typeof src === 'string' && /^data:image\//.test(src);
+  }
+
+  // a project file: the work with every picture, to go on with it later
+  // (the skin file has only what the menu needs)
+  var PROJECT_FORMAT = 'sd2snes-skin-editor-project', PROJECT_VERSION = 1;
+  // the project's file name: the one it was opened from or saved as, while
+  // the skin keeps its name (doc.projName, doc.projFor), else the skin's
+  function projectName() {
+    var d = state.doc;
+    return d.projName && d.projFor === fileName() ? d.projName : fileName().replace(/\.skin$/i, '') + '.skinproj';
+  }
+  function projectSaved(name) {
+    state.doc.projName = name;
+    state.doc.projFor = fileName();
+  }
+  function projectBytes() {
+    var w = workData('all');
+    var d = { format: PROJECT_FORMAT, version: PROJECT_VERSION };
+    Object.keys(w).forEach(function (k) { d[k] = w[k]; });
+    d.doc = { saved: w.doc.saved };     // (the skin as it was last saved; not the document's ID)
+    return new TextEncoder().encode(JSON.stringify(d));
+  }
+  function downloadProject() {
+    var name = projectName();
+    var url = URL.createObjectURL(new Blob([projectBytes()], { type: 'application/octet-stream' }));
+    var a = el('a', { href: url, download: name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    projectSaved(name);
+    notes([{ text: 'Saved the project as ' + name + '. Open it to go on editing this skin.' }]);
+  }
+  // a project file (named .skinproj, or with the format at its start, as
+  // projectBytes writes it): { project }, or { why } it can't be opened;
+  // null for anything else (a menu ROM may start with "{" as well)
+  function projectOf(bytes, name) {
+    var head = new TextDecoder().decode(bytes.subarray(0, 64));
+    if (!/\.skinproj$/i.test(name || '') && head.indexOf('"format":"' + PROJECT_FORMAT + '"') < 0) {
+      return null;
+    }
+    var d;
+    try {
+      d = JSON.parse(new TextDecoder().decode(bytes));
+    } catch (e) {
+      return { why: 'it looks like a project file, but it is incomplete or damaged' };
+    }
+    if (!d || d.format !== PROJECT_FORMAT) {
+      return { why: 'it is a JSON file, not a skin editor project' };
+    }
+    if (!(d.version <= PROJECT_VERSION)) {
+      return { why: 'it is a project of a newer version of the skin editor' };
+    }
+    return { project: d };
+  }
+  // a project as a new document (handle: the project file, for saving the
+  // project again; the skin file isn't known)
+  function openProject(d, name, handle) {
+    commit();                   // the work before is a step to come back to
+    var back = steps[hpos];
+    var r;
+    try {
+      r = useWork(d, false);
+      if (r) {
+        state.doc.projHandle = handle || null;
+        projectSaved(name);
+        refreshAll();
+      }
+    } catch (e) {
+      r = null;
+    }
+    if (!r) {
+      if (back) {
+        restoreStep(back);
+      }
+      notes([{ warn: true, text: name + ' can\'t be opened: it looks like a project file, but it is incomplete or damaged.' }]);
+      return false;
+    }
+    var n = [{ text: 'Opened the project ' + name + ': ' + fileName() + ' with its pictures and settings.' +
+               (state.doc.saved ? '' : ' The skin hasn\'t been saved as a skin file yet.') }];
+    if (r.lost) {
+      n.push({ warn: true, text: r.lost + (r.lost === 1 ? ' picture is' : ' pictures are') + ' missing from the project; what was made of ' +
+               (r.lost === 1 ? 'it is' : 'them is') + ' left out.' });
+    }
+    notes(n);
+    commit();
+    return true;
   }
 
   // ---------------------------------------------------------------------
@@ -722,7 +867,13 @@
     samples = [];
     for (var p = 0; p < 8; p++) {
       (function (p) {
-        var tr = el('tr', { class: p === 4 ? 'disabled' : '' });
+        // palette 4 is palette 1 in the odd columns and has the B and Y
+        // button colors in the even ones: it can't be set on its own (and
+        // the menu doesn't use it)
+        if (p === 4) {
+          return;
+        }
+        var tr = el('tr');
         tr.appendChild(el('td', { class: 'label' }, p + ' ' + PALETTES[p]));
         var tdS = el('td');
         var cv = el('canvas', { class: 'sample', width: 8 * SAMPLE.length + 8, height: 10 });
@@ -735,64 +886,46 @@
             var td = el('td');
             var b = el('button', { type: 'button', class: 'swatch' });
             swatch(b, textColor(p, k));
-            if (p === 4) {
-              b.disabled = true;
-              b.title = 'Palette 4 is palette 1 in the odd text columns, and its colors in the even ones are the B and Y buttons\'';
-            } else {
-              b.addEventListener('click', function () {
-                pick(b, function () { return textColor(p, k); }, function (c) {
-                  var cg = ensureCgram();
-                  L.setTextColor(cg, p, k, c);
-                  if (k === 1 && state.textAuto[p]) {
-                    var sh = L.textShades(c, state.textMix.toward, state.textMix.contrast);
-                    L.setTextColor(cg, p, 2, sh.outline);
-                    L.setTextColor(cg, p, 3, sh.shade);
-                    swatch(textSwatches[p][2], sh.outline);
-                    swatch(textSwatches[p][3], sh.shade);
-                  } else if (k > 1 && state.textAuto[p]) {
-                    state.textAuto[p] = false;
-                    autoBoxes[p].checked = false;
-                  }
-                  if (p === 1) {
-                    refreshPal4();
-                  }
-                });
+            b.addEventListener('click', function () {
+              pick(b, function () { return textColor(p, k); }, function (c) {
+                var cg = ensureCgram();
+                L.setTextColor(cg, p, k, c);
+                if (k === 1 && state.textAuto[p]) {
+                  var sh = L.textShades(c, state.textMix.toward, state.textMix.contrast);
+                  L.setTextColor(cg, p, 2, sh.outline);
+                  L.setTextColor(cg, p, 3, sh.shade);
+                  swatch(textSwatches[p][2], sh.outline);
+                  swatch(textSwatches[p][3], sh.shade);
+                } else if (k > 1 && state.textAuto[p]) {
+                  state.textAuto[p] = false;
+                  autoBoxes[p].checked = false;
+                }
               });
-            }
+            });
             td.appendChild(b);
             tr.appendChild(td);
             textSwatches[p][k] = b;
           })(k);
         }
         var tdA = el('td');
-        if (p !== 4) {
-          var cb = el('input', { type: 'checkbox', title: 'Outline and shade follow the fill' });
-          cb.checked = state.textAuto[p];
-          cb.addEventListener('change', function () {
-            state.textAuto[p] = cb.checked;
-            if (cb.checked) {
-              autoShades(p);
-              refreshText();
-              update();
-            }
-          });
-          tdA.appendChild(cb);
-          autoBoxes[p] = cb;
-        }
+        var cb = el('input', { type: 'checkbox', title: 'Match outline and shadow to fill' });
+        cb.checked = state.textAuto[p];
+        cb.addEventListener('change', function () {
+          state.textAuto[p] = cb.checked;
+          if (cb.checked) {
+            autoShades(p);
+            refreshText();
+            update();
+          }
+        });
+        tdA.appendChild(cb);
+        autoBoxes[p] = cb;
         tr.appendChild(tdA);
         tb.appendChild(tr);
       })(p);
     }
   }
   var autoBoxes = [];
-  function refreshPal4() {
-    // palette 4 shows palette 1's colors (as in the odd columns); cur is
-    // evaluated in the next frame, so read the changed colors directly
-    var cg = state.cgram || cur.m.cgram;
-    for (var k = 1; k <= 3; k++) {
-      swatch(textSwatches[4][k], cg[4 * 4 + k]);
-    }
-  }
   function remixAll() {
     for (var p = 0; p < 8; p++) {
       if (state.textAuto[p] && p !== 4) {
@@ -892,7 +1025,7 @@
     }
     if (gradSel < 0 || gradSel >= stops.length) {
       gradSel = -1;
-      box.appendChild(el('p', { class: 'note' }, stops.length + ' stops. Select one on the strip to change it.'));
+      box.appendChild(el('p', { class: 'note' }, stops.length + ' stops · Select a stop on the preview strip.'));
       return;
     }
     var s = stops[gradSel];
@@ -1190,16 +1323,17 @@
   }
   function refreshLogoInfo() {
     var lg = state.logo;
-    $('logo-info').textContent = lg && lg.palette
-      ? 'The logo uses ' + lg.palette.length + ' colors (' + lg.free + ' are free; the sprites have the others).'
-      : 'The logo of the opened skin (or the built-in one).';
+    $('logo-info').textContent = lg && lg.blank ? 'No logo: the gradient shows through.'
+      : lg && lg.palette ? lg.palette.length + ' colors used · ' + lg.free + ' available'
+      : 'Original logo.';
   }
   function refreshLogo() {
     var lg = state.logo;
     logoBelow();
     $('logo-revert').disabled = !lg;
+    $('logo-remove').disabled = !!(lg && lg.blank);
     $('logo-place').hidden = !(lg && lg.levels);
-    $('logo-dither-row').hidden = !lg;
+    $('logo-dither-row').hidden = !lg || !!lg.blank;
     if (lg) {
       $('logo-dither').value = lg.dither.dither;
       $('logo-amount').value = Math.round(lg.dither.amount * 100);
@@ -1211,8 +1345,8 @@
     }
     refreshLogoInfo();
   }
-  // a logo picture that goes on below the frame: offer to make sprites of
-  // that part (with the number of sprites it takes)
+  // a logo picture that goes on below the frame: offer to make sprites or
+  // the background of that part (with the number of sprites it takes)
   var belowMemo = null;
   function logoBelow() {
     var lg = state.logo;
@@ -1221,7 +1355,9 @@
       row.hidden = true;
       return;
     }
-    var k = json(lg.place) + levelId(lg.levels) + hasLogoSprites();
+    var bg = logoBg();
+    var bgNow = !!bg && bg.logoKey === logoKey(lg);
+    var k = json(lg.place) + levelId(lg.levels) + hasLogoSprites() + !!bg + bgNow;
     if (belowMemo && belowMemo.k === k) {
       return;
     }
@@ -1229,34 +1365,99 @@
     rgba.fill(0, 0, 56 * 256 * 4);
     var n = S.cover(rgba, 256, 224, 4).length;
     belowMemo = { k: k };
-    row.hidden = !n;
-    if (n) {
-      $('logo-below-text').textContent = hasLogoSprites() ?
-        'The picture goes on below the frame; that part is sprites (see Sprites).' :
-        'The picture goes on below the frame: that part can be sprites (about ' + n + ').';
-      $('logo-tospr').hidden = hasLogoSprites();
+    row.hidden = !n && !bg;
+    if (n || bg) {
+      $('logo-below-text').textContent = hasLogoSprites() ? 'Overflow is linked to sprites.' :
+        bgNow ? 'Overflow is the background (see Background).' :
+        bg && !n ? 'The logo has no overflow now, but the background is still made of the earlier one (see Background).' :
+        bg ? 'The logo changed since its overflow became the background.' :
+        'Overflow can become about ' + n + ' sprites, or the background.';
+      $('logo-tospr').hidden = hasLogoSprites() || !n;
+      $('logo-tobg').hidden = bgNow || !n;
+      $('logo-tobg').textContent = bg ? 'Make background again' : 'Use overflow as background';
     }
+  }
+  // the logo's picture as it is placed, to tell whether a background made
+  // of its overflow still matches it
+  function logoKey(lg) {
+    if (lg.srcHash === undefined) {
+      var h = lg.src ? lg.src.length : 0;
+      for (var i = 0; lg.src && i < lg.src.length; i += 61) {
+        h = (h * 31 + lg.src.charCodeAt(i)) | 0;
+      }
+      lg.srcHash = h;
+    }
+    return lg.srcHash + json(lg.place);
+  }
+  // the background made of the logo's overflow, or null
+  function logoBg() {
+    var bg = state.spr && state.spr.bg;
+    return bg && bg.kind === 'pic' && bg.logoKey ? bg : null;
+  }
+  // the part of the logo's picture below the frame as the background: a
+  // picture of its own (lines 56-223 as the logo has them now) from line
+  // 56, standing still. It doesn't follow the logo; logoBelow offers to
+  // make it again, which keeps the background's settings.
+  function logoToBg() {
+    var lg = state.logo;
+    if (!lg || !lg.levels) {
+      return;
+    }
+    var H = 224 - 56;
+    var rgba = L.resample(lg.levels, lg.place, 256, 224);
+    var cv = document.createElement('canvas');
+    cv.width = 256;
+    cv.height = H;
+    var ctx = cv.getContext('2d');
+    var img = ctx.createImageData(256, H);
+    img.data.set(rgba.subarray(56 * 256 * 4, 224 * 256 * 4));
+    ctx.putImageData(img, 0, 0);
+    var pid = newPid();
+    pics[pid] = { src: cv.toDataURL('image/png'), w: 256, h: H,
+                  levels: L.mipmaps({ w: 256, h: H, data: img.data }) };
+    var sp = sprInit();
+    var old = logoBg();
+    var other = !old && !!sp.bg;
+    var n = sp.groups.length;
+    sp.groups = sp.groups.filter(function (g) { return !g.fromLogo; });
+    var linked = sp.groups.length !== n;
+    sp.sel = Math.max(0, Math.min(sp.sel, sp.groups.length - 1));
+    var bg = old ? clone(old) : { kind: 'pic', name: 'Logo picture below the frame', rep: { w: 256, h: 256 },
+                                  place: { x: 0, y: 0, scale: 1, smooth: false }, first: 56, dx: 0, dy: 0,
+                                  dither: clone(lg.dither) };
+    bg.pid = pid;
+    bg.logoKey = logoKey(lg);
+    sp.bg = bg;
+    view.scroll = { x: 0, y: 0 };
+    sprChanged(true);
+    notes([{ text: old ? 'The background is made of the logo overflow again.' :
+      'Logo overflow made into the background' + (linked ? ', instead of the linked sprites' : '') +
+      (other ? ', replacing the background image' : '') + '. It stands still: its movement is under Background.' }]);
   }
   function openPicture(file) {
     var fr = new FileReader();
     fr.onload = function () {
       var img = new Image();
       img.onload = function () {
-        var exact = img.naturalWidth === 256 && img.naturalHeight === 56;
+        var w = img.naturalWidth, h = img.naturalHeight;
+        var exact = w === 256 && h === 56;
+        // a picture no bigger than the screen goes on as it is (a screen
+        // made in another program), a bigger one is made to fit the frame
+        var fits = w <= 256 && h <= 224;
         var old = state.logo;
         state.logo = {
           levels: pictureLevels(img), src: fr.result, tiles: null,
           palette: old ? old.palette : null, rgba: null,
-          dither: old ? old.dither : { dither: 'none', amount: 1 },
-          place: { x: 0, y: 0, scale: 1, smooth: !exact }
+          dither: old && !old.blank ? old.dither : { dither: 'none', amount: 1 },
+          place: { x: 0, y: 0, scale: 1, smooth: !fits }
         };
         var hint = state.logoHint;
         var again = hint && hint.w === state.logo.levels[0].w && hint.h === state.logo.levels[0].h;
         if (again) {
           state.logo.place = clone(hint.place);
           state.logo.dither = clone(hint.dither || state.logo.dither);
-        } else if (!exact) {
-          fitPlace('fit');
+        } else {
+          fitPlace(fits ? '1:1' : 'fit');
         }
         // the paint drips belong to the built-in logo: a new one goes without
         // them (the Sprites part brings them back)
@@ -1271,11 +1472,12 @@
         refreshLogo();
         update();
         if (dropped) {
-          notes([{ text: 'The paint drips belong to the built-in logo, so they were taken out with the new one. "Revert sprites" brings them back.' }]);
+          notes([{ text: 'Default paint drips removed. Reset sprites to restore them.' }]);
         }
-        $('logo-info').textContent += again ? ' Placed and dithered as when the skin was saved.' :
-          exact ? '' : ' The picture is ' + img.naturalWidth + ' \u00d7 ' +
-          img.naturalHeight + ' pixels: it was made to fit the frame. Drag it or change its size.';
+        $('logo-info').textContent += again ? '. Placed and dithered as when the skin was saved.' :
+          exact ? '' : '. The picture is ' + w + ' \u00d7 ' + h + ' pixels: ' + (!fits ?
+          'it was made to fit the frame. Drag it or change its size.' : h > 56 ?
+          'it is at 100%, from the top of the screen.' : 'it is at 100%.');
       };
       img.onerror = function () {
         $('logo-info').textContent = file.name + ' can\'t be opened as a picture.';
@@ -1421,12 +1623,18 @@
     return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   }
 
-  // state.spr from the opened skin's sprites and background (with the names
-  // and groups of its editor settings, if they still fit)
+  // state.spr from the opened skin's sprites and background
   function sprInit() {
     if (state.spr) {
       return state.spr;
     }
+    var bg = baseLayout().lay.bg;
+    state.spr = { groups: initGroups(), bg: bg ? { kind: 'kept', first: bg.first, dx: bg.dx, dy: bg.dy } : null, sel: 0 };
+    return state.spr;
+  }
+  // the groups of the opened skin's sprites (with the names and groups of
+  // its editor settings, if they still fit)
+  function initGroups() {
     var b = baseLayout();
     var groups;
     var hint = state.sprHint;
@@ -1450,9 +1658,7 @@
       g.dy = 0;
       g.prio = null;
     });
-    var bg = b.lay.bg;
-    state.spr = { groups: groups, bg: bg ? { kind: 'kept', first: bg.first, dx: bg.dx, dy: bg.dy } : null, sel: 0 };
-    return state.spr;
+    return groups;
   }
 
   // the picture of a group and its place: { levels, place, id }, or null
@@ -1799,15 +2005,6 @@
     img.src = src;
   }
   // the pictures of state.spr for the browser storage (pid: src)
-  function sprPictures() {
-    var out = {};
-    Object.keys(pics).forEach(function (pid) {
-      if (usesPid(state.spr, pid) && pics[pid].src && pics[pid].src.length < MAX_SOURCE) {
-        out[pid] = pics[pid].src;
-      }
-    });
-    return out;
-  }
   function usesPid(sp, pid) {
     return !!sp && (sp.groups.some(function (g) { return g.pid === pid; }) || !!(sp.bg && sp.bg.pid === pid));
   }
@@ -1815,8 +2012,12 @@
   // ---- the list of sprite pictures
 
   function groupSprites(gi) {
+    if (!state.spr) {
+      // untouched: the groups sprInit would make, as the opened skin has them
+      var b = baseLayout(), g = initGroups()[gi];
+      return g ? g.idx.map(function (i) { return b.lay.sprites[i]; }) : [];
+    }
     if (!sprOut) {
-      // untouched: the groups sprInit would make
       return [];
     }
     var out = [];
@@ -1855,57 +2056,41 @@
   }
   function refreshSprites() {
     var sp = state.spr;
-    var groups = sp ? sp.groups : null;
+    // (untouched: the opened skin's sprites as sprInit will group them, none
+    // selected; a click on one takes them over)
+    var groups = sp ? sp.groups : initGroups();
     var list = $('spr-list');
     list.innerHTML = '';
-    if (!groups) {
-      // as the opened skin has them: shown as sprInit would group them
-      var b = baseLayout();
-      if (!b.lay.sprites.length) {
-        list.appendChild(el('li', { class: 'spr-empty' }, 'No sprites.'));
-      } else {
-        list.appendChild(el('li', { class: 'spr-empty' },
-          (b.builtin ? 'The paint drips of the built-in logo' : 'The sprites of the opened skin') + ' (' +
-          b.lay.sprites.length + '). Click to edit them.'));
-        list.firstChild.addEventListener('click', function () {
-          sprInit();
-          makeSprites();
-          refreshSprites();
-          update();
+    groups.forEach(function (g, gi) {
+      var li = el('li', { class: 'spr-item' + (sp && gi === sp.sel ? ' sel' : ''), tabindex: '0' });
+      var cv = el('canvas', { class: 'spr-thumb', width: '64', height: '32' });
+      li.appendChild(cv);
+      var n = groupSprites(gi).length;
+      var name = el('span', { class: 'spr-name' }, g.name);
+      li.appendChild(name);
+      li.appendChild(el('span', { class: 'c5', title: 'sprites' }, g.kind === 'pic' && !g.fromLogo && !picReady(g.pid) ? '…' : String(n)));
+      function btn(label, title, fn, off) {
+        var bt = el('button', { type: 'button', class: 'icon', title: title, 'aria-label': title }, label);
+        bt.disabled = !!off;
+        bt.addEventListener('click', function (e) {
+          e.stopPropagation();
+          fn();
         });
+        li.appendChild(bt);
       }
-    } else {
-      groups.forEach(function (g, gi) {
-        var li = el('li', { class: 'spr-item' + (gi === sp.sel ? ' sel' : ''), tabindex: '0' });
-        var cv = el('canvas', { class: 'spr-thumb', width: '64', height: '32' });
-        li.appendChild(cv);
-        var n = groupSprites(gi).length;
-        var name = el('span', { class: 'spr-name' }, g.name);
-        li.appendChild(name);
-        li.appendChild(el('span', { class: 'c5', title: 'sprites' }, g.kind === 'pic' && !g.fromLogo && !picReady(g.pid) ? '…' : String(n)));
-        function btn(label, title, fn, off) {
-          var bt = el('button', { type: 'button', class: 'icon', title: title, 'aria-label': title }, label);
-          bt.disabled = !!off;
-          bt.addEventListener('click', function (e) {
-            e.stopPropagation();
-            fn();
-          });
-          li.appendChild(bt);
+      btn('↑', 'Further to the front', function () { moveGroup(gi, -1); }, gi === 0);
+      btn('↓', 'Further to the back', function () { moveGroup(gi, 1); }, gi === groups.length - 1);
+      btn('✕', 'Remove', function () { removeGroup(gi); });
+      li.addEventListener('click', function () { selectGroup(gi); });
+      li.addEventListener('keydown', function (e) {
+        if (e.key === 'Delete') {
+          removeGroup(gi);
         }
-        btn('↑', 'Further to the front', function () { moveGroup(gi, -1); }, gi === 0);
-        btn('↓', 'Further to the back', function () { moveGroup(gi, 1); }, gi === groups.length - 1);
-        btn('✕', 'Remove', function () { removeGroup(gi); });
-        li.addEventListener('click', function () { selectGroup(gi); });
-        li.addEventListener('keydown', function (e) {
-          if (e.key === 'Delete') {
-            removeGroup(gi);
-          }
-        });
-        list.appendChild(li);
       });
-      if (!groups.length) {
-        list.appendChild(el('li', { class: 'spr-empty' }, 'No sprites.'));
-      }
+      list.appendChild(li);
+    });
+    if (!groups.length) {
+      list.appendChild(el('li', { class: 'spr-empty' }, 'No sprites.'));
     }
     drawThumbs();
     refreshSprSel();
@@ -1917,9 +2102,6 @@
   }
   // the pictures in the list
   function drawThumbs() {
-    if (!state.spr) {
-      return;
-    }
     var cvs = $('spr-list').querySelectorAll('canvas.spr-thumb');
     for (var i = 0; i < cvs.length; i++) {
       drawThumb(cvs[i], groupSprites(i));
@@ -1975,7 +2157,10 @@
     }
   }
   function selectGroup(gi) {
-    sprInit();
+    if (!state.spr) {
+      sprInit();
+      makeSprites();
+    }
     state.spr.sel = gi;
     refreshSprites();
     draw();
@@ -2023,7 +2208,7 @@
     for (var y = 0; y < load.length; y++) {
       var l = load[y];
       var hb = l.bgTiles * f, hs = l.tiles * f;
-      ctx.fillStyle = '#6b6b80';
+      ctx.fillStyle = '#707070';
       ctx.fillRect(y, H - hb, 1, hb);
       ctx.fillStyle = l.lost || l.dropped ? '#e0402a' : '#4f8fd8';
       ctx.fillRect(y, H - hb - hs, 1, hs);
@@ -2102,12 +2287,12 @@
         items.push({ warn: true, text: r.droppedSprites + ' sprites are left out: the sprite tiles are full.' });
       }
       if (!r.exact && r.sprites.length) {
-        items.push({ text: 'The pictures have more colors than the free ones: they are shown with the nearest.' });
+        items.push({ text: 'Some colors were replaced with the nearest available match.' });
       }
     }
     var drips = baseLayout().builtin && (!state.spr || state.spr.groups.some(function (g) { return g.kind === 'kept'; }));
     if (drips && free < 15) {
-      items.push({ text: 'The paint drips take most of palettes 4-7; removing them frees their colors.' });
+      items.push({ text: 'Remove the default paint drips to free up more colors.' });
     }
     statList($('spr-info'), items);
   }
@@ -2128,10 +2313,10 @@
 
   function speedText(v, pos, neg) {
     if (!v) {
-      return 'Still.';
+      return 'Stopped';
     }
     var px = Math.abs(v) / 256;
-    return (v > 0 ? pos : neg) + ', ' + Math.round(px * 60.0988 * 10) / 10 + ' pixels a second (NTSC).';
+    return (v > 0 ? pos : neg) + ' · ' + Math.round(px * 60.0988 * 10) / 10 + ' px/s (NTSC)';
   }
   // the speed (1/256 pixels per frame) in the number box: pixels per frame
   function speedNum(v) {
@@ -2145,7 +2330,7 @@
     $('bg-pic').hidden = !(bg && bg.kind === 'pic');
     $('bg-motion').hidden = !bg;
     $('bg-revert').disabled = !sp || bgSame();
-    var st = !bg ? 'No scrolling background.' : bg.kind === 'kept' ? 'The background of the opened skin.' :
+    var st = !bg ? 'No background image.' : bg.kind === 'kept' ? 'Original background.' :
       'From ' + bg.name + (picReady(bg.pid) ? '' : ' (loading)') + '.';
     $('bg-state').textContent = st;
     if (bg) {
@@ -2316,7 +2501,8 @@
     });
   }
 
-  // ---- dragging sprites in the preview (while the sprite controls show)
+  // ---- clicking and dragging in the preview: the logo, the sprites and the
+  // background open their part of the editor, and their pictures move
 
   function spritesShown() {
     return $('spr-list').offsetParent !== null;
@@ -2357,20 +2543,24 @@
         return;
       }
       var p = at(e);
-      var gi = spritesShown() ? groupAt(p.x, p.y) : -1;
-      if (gi === -1) {
+      var hit = assetAt(p.x, p.y);
+      if (!hit) {
+        return;
+      }
+      showPart(hit.tab);
+      if (hit.kind !== 'spr') {
         // the logo's picture (and its sprites below the frame with it), or
         // the background's picture
-        var what = logoAt(p.x, p.y) ? 'logo' : bgAt(p.x, p.y) ? 'bg' : null;
-        if (what) {
+        if (hit.drag) {
           flush();
           e.preventDefault();
           try { cv.setPointerCapture(e.pointerId); } catch (err) { /* not a real pointer */ }
           drag = { x: p.x, y: p.y };
-          drag[what] = true;
+          drag[hit.kind] = true;
         }
         return;
       }
+      var gi = hit.gi;
       flush();
       if (gi === -2) {
         sprInit();
@@ -2390,8 +2580,8 @@
     cv.addEventListener('pointermove', function (e) {
       var p = at(e);
       if (!drag) {
-        cv.style.cursor = !dropping() && (spritesShown() && groupAt(p.x, p.y) !== -1 || logoAt(p.x, p.y) ||
-                                         bgAt(p.x, p.y)) ? 'move' : '';
+        var hit = dropping() ? null : assetAt(p.x, p.y);
+        cv.style.cursor = !hit ? '' : hit.drag ? 'move' : 'pointer';
         return;
       }
       var dx = p.x - drag.x, dy = p.y - drag.y;
@@ -2437,20 +2627,94 @@
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
   }
-  // the logo controls show and (x, y) is on the logo's picture as it is placed
+  // (x, y) is on the logo's new picture as it is placed
   function logoAt(x, y) {
     var lg = state.logo;
-    if (!lg || !lg.levels || $('logo-place').offsetParent === null) {
+    if (!lg || !lg.levels) {
       return false;
     }
     var w = lg.levels[0].w * lg.place.scale, h = lg.levels[0].h * lg.place.scale;
     return x >= lg.place.x && x < lg.place.x + w && y >= lg.place.y && y < Math.min(lg.place.y + h, 224);
   }
-  // the background controls show, its picture is a new one and (x, y) is
-  // on the background (from its first line down)
-  function bgAt(x, y) {
+  // the background's picture, if it is a new one
+  function bgPicture() {
     var bg = state.spr && state.spr.bg;
-    return !!bg && bg.kind === 'pic' && picReady(bg.pid) && $('bg-pic').offsetParent !== null && y >= bg.first;
+    return bg && bg.kind === 'pic' && picReady(bg.pid) ? bg : null;
+  }
+  // a block of the background is at (x, y) where the preview shows it now
+  // (see SkinLib.sbgFrame: map x = x + scroll x, map y = y - first line +
+  // scroll y)
+  function bgBlockAt(b, x, y) {
+    if (y < b.first) {
+      return false;
+    }
+    var mx = (x + (view.scroll.x >> 8)) & 255, my = (y - b.first + (view.scroll.y >> 8)) & 255;
+    return !!b.map[(my >> 5) * 8 + (mx >> 5)];
+  }
+  // the part of the editor that shows: 'spr', 'logo', 'bg' or ''
+  function shownPart() {
+    return spritesShown() ? 'spr' : $('pane-logo').offsetParent !== null ? 'logo' :
+      $('pane-bg').offsetParent !== null ? 'bg' : '';
+  }
+  // open a part of the editor (its tab; app.js switches)
+  function showPart(tab) {
+    var t = opt(tab);
+    if (t && t.getAttribute('aria-selected') !== 'true') {
+      t.click();
+    }
+  }
+  // the logo has a pixel at screen pixel (x, y) (0 is transparent: what is
+  // behind the logo shows there). LOGO: 8bpp tiles, 32 a row, from VRAM
+  // word 0; each tile 4 words a line (planes 0+1 .. 6+7), 8 lines apart.
+  function logoPixelAt(x, y) {
+    if (y >= 56) {
+      return false;
+    }
+    var v = cur.m.vram, w = ((y >> 3) * 32 + (x >> 3)) * 32 + (y & 7);
+    return !!((v[w] | v[w + 8] | v[w + 16] | v[w + 24]) & (0x101 << (7 - (x & 7))));
+  }
+  // what a click at screen pixel (x, y) takes: { tab, kind ('spr', 'logo',
+  // 'bg'), gi (the sprites' group), drag (it can be moved) }, or null. What
+  // is in front counts, whichever part shows: a sprite (none above the
+  // background's first line: SkinLib.objmaskTable), a pixel of the logo, a
+  // block of the background. Where none of these is, the part that shows
+  // takes its own: a sprite hidden above the background, the logo's picture
+  // where it goes on below the frame, the background's picture below its
+  // first line. Then the rest of the logo's area. On the Logo part, the
+  // sprites made of the logo's picture count as the logo (they move with it).
+  function assetAt(x, y) {
+    var shown = shownPart();
+    var top = cur.m.sbg ? cur.m.sbg[0] : 0;
+    var gi = groupAt(x, y);
+    var onLogo = logoAt(x, y);
+    var b = curLayout().bg, pic = bgPicture();
+    var spr = { tab: 'tab-sprites', kind: 'spr', gi: gi, drag: true };
+    var bg = { tab: 'tab-bg', kind: 'bg', drag: !!pic };
+    function logo(drag) {
+      return { tab: 'tab-logo', kind: 'logo', drag: drag };
+    }
+    if (gi !== -1 && y >= top) {
+      if (shown === 'logo' && gi >= 0 && state.spr.groups[gi].fromLogo) {
+        return logo(!!(state.logo && state.logo.levels));
+      }
+      return spr;
+    }
+    if (logoPixelAt(x, y)) {
+      return logo(onLogo);
+    }
+    if (b && bgBlockAt(b, x, y)) {
+      return bg;
+    }
+    if (shown === 'spr' && gi !== -1) {
+      return spr;
+    }
+    if (shown === 'logo' && onLogo) {
+      return logo(true);
+    }
+    if (shown === 'bg' && pic && y >= b.first) {
+      return bg;
+    }
+    return y < 56 ? logo(onLogo) : null;
   }
   // the selected group framed in the preview
   function drawSelection(ctx) {
@@ -2579,9 +2843,14 @@
         at = 0;
       }
       sp.sel = at;
+      var wasBg = !!logoBg();
+      if (wasBg) {
+        sp.bg = null;           // (the same pixels twice)
+      }
       sprChanged(true);
-      notes([{ text: 'The part of the logo picture below the frame is sprites now (see Sprites). They move and change with the logo.' }]);
+      notes([{ text: 'Logo overflow added as linked sprites' + (wasBg ? ', instead of the background' : '') + '.' }]);
     });
+    $('logo-tobg').addEventListener('click', logoToBg);
 
     // background
     $('bg-open').addEventListener('click', function () { $('bg-file').click(); });
@@ -2806,8 +3075,17 @@
   // opening a skin
 
   // a new document from a skin file (handle: the file to save it to, where
-  // the page can write files); false if it isn't a skin
+  // the page can write files), or from a project file (handle: that file);
+  // false if it is neither
   function openBytes(bytes, name, handle) {
+    var pj = projectOf(bytes, name);
+    if (pj) {
+      if (pj.project) {
+        return openProject(pj.project, name, handle);
+      }
+      notes([{ warn: true, text: name + ' can\'t be opened: ' + pj.why + '.' }]);
+      return false;
+    }
     var p = L.parse(bytes);
     if (!p.chunks.length) {
       return openOld(bytes, name, false);
@@ -2867,7 +3145,7 @@
     }
     if (!skin) {
       notes([{ warn: true, text: name + ' can\'t be opened: ' + (why ? 'it is ' + why + '.' :
-               'it is neither a skin file (it doesn\'t start with a chunk, "SNS") nor an old menu ROM (64 KB) or a theme (.thm).') }]);
+               'it is neither a skin file (it doesn\'t start with a chunk, "SNS") nor a project (.skinproj), an old menu ROM (64 KB) or a theme (.thm).') }]);
       return false;
     }
     if (!openBytes(skin, name.replace(/\.[^.]*$/, '') + '.skin', null)) {
@@ -3063,7 +3341,6 @@
           swatch(textSwatches[p][3], state.cgram[p === 0 ? 3 : 16 * p + 3]);
         }
       }
-      refreshPal4();
       update();
     });
     $('text-toward').addEventListener('click', function () {
@@ -3185,6 +3462,41 @@
       }
       $('logo-file').value = '';
     });
+    // no logo: a LOGO chunk without pixels (the paint drips and the sprites
+    // of the logo's picture go with it)
+    $('logo-remove').addEventListener('click', function () {
+      logoCancel();
+      var old = state.logo;
+      state.logo = { blank: true, levels: null, src: null, tiles: null, palette: old ? old.palette : null,
+                     rgba: new Uint8Array(256 * 56 * 4), dither: { dither: 'none', amount: 1 },
+                     place: { x: 0, y: 0, scale: 1, smooth: false } };
+      var dropped = !state.spr && baseLayout().builtin;
+      var linked = hasLogoSprites();
+      if (dropped) {
+        sprInit().groups = [];
+      } else if (linked) {
+        state.spr.groups = state.spr.groups.filter(function (g) { return !g.fromLogo; });
+        state.spr.sel = 0;
+      }
+      if (dropped || linked) {
+        makeSprites();
+      }
+      makeLogo();
+      refreshSprites();
+      refreshLogo();
+      update();
+      var list = [];
+      if (dropped || linked) {
+        list.push({ text: dropped ? 'Default paint drips removed. Reset sprites to restore them.' :
+          'The sprites of the logo picture went with it.' });
+      }
+      if (logoBg()) {
+        list.push({ text: 'The background made of its overflow stays (see Background).' });
+      }
+      if (list.length) {
+        notes(list);
+      }
+    });
     $('logo-revert').addEventListener('click', function () {
       if (state.logo) {
         var base = baseMachine();
@@ -3223,7 +3535,12 @@
     redraw: function () { if (cur) { draw(); } },          // (the sprite frame follows the shown part)
     name: fileName,
     setName: function (n) { $('file-name').value = n; save(); },
-    open: openBytes,            // (bytes, name, handle): false if not a skin
+    open: openBytes,            // (bytes, name, handle): false if not a skin or project
+    project: projectBytes,      // the project file as it is now
+    projectName: projectName,
+    projectSaved: projectSaved, // (name): the project was written to that file
+    downloadProject: downloadProject,
+    note: function (text, warn) { notes([{ text: text, warn: !!warn }]); },
     doc: function () { return state.doc; },
     saved: function (bytes) {   // the document was written as bytes
       state.doc.saved = bytes;

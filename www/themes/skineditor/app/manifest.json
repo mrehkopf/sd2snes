@@ -1,20 +1,49 @@
 {
-  "name": "sd2snes Skin Editor",
+  "name": "Skin Editor \u00b7 sd2snes / FXPAK Pro",
   "short_name": "Skin Editor",
-  "description": "Make skins for the sd2snes / FXPAK Pro menu.",
+  "description": "Create menu skins for sd2snes and FXPAK Pro.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#1b1b22",
-  "theme_color": "#26233f",
+  "background_color": "#fcfcfc",
+  "theme_color": "#fcfcfc",
   "file_handlers": [
-    { "action": "./", "accept": { "application/x-sd2snes-skin": [".skin"] } }
+    {
+      "action": "./",
+      "accept": {
+        "application/x-sd2snes-skin": [
+          ".skin"
+        ],
+        "application/x-sd2snes-skin-project": [
+          ".skinproj"
+        ]
+      }
+    }
   ],
-  "launch_handler": { "client_mode": "focus-existing" },
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
   ]
 }

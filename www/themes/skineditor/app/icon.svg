@@ -1,25 +1,128 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254" role="img" aria-labelledby="title description">
+  <title id="title">Skin Editor — peeling pixel skin</title>
+  <desc id="description">A dark cartridge with a colorful grid of equal square pixels and a curled silver label. Editable vector paths and gradients; transparent background.</desc>
   <defs>
-    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#6656d6"/>
-      <stop offset="1" stop-color="#16214f"/>
-    </linearGradient>
-    <linearGradient id="logo" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#ffd23f"/>
-      <stop offset="1" stop-color="#ff6f91"/>
-    </linearGradient>
+    <clipPath id="cartridge-outline"><path transform="translate(0.000000,1254.000000) scale(0.100000,-0.100000)" d="M2935 9308 c-150 -28 -321 -159 -397 -304 -65 -122 -70 -156 -77 -476 -6 -282 -6 -288 -29 -310 l-23 -23 -432 -5 c-417 -6 -434 -7 -496 -28 -218 -78 -343 -208 -413 -432 -22 -73 -23 -85 -23 -440 0 -319 2 -369 16 -395 30 -54 32 -104 7 -170 -21 -55 -23 -80 -26 -313 -3 -250 -3 -255 22 -333 32 -98 32 -89 1 -185 -24 -75 -25 -91 -25 -314 0 -194 3 -246 17 -295 22 -77 22 -183 0 -263 -26 -91 -21 -2263 6 -2353 68 -234 227 -397 452 -466 58 -17 246 -18 4725 -21 5131 -3 4739 -7 4882 57 173 79 303 236 355 431 26 95 25 2328 -1 2399 -20 55 -20 126 0 182 24 67 23 573 -1 643 -21 61 -21 127 0 186 23 65 24 564 1 629 -21 57 -20 139 1 187 25 58 23 710 -2 818 -45 188 -155 327 -321 406 -133 64 -180 69 -626 70 l-387 0 -28 24 -28 24 -5 294 c-6 281 -7 296 -32 370 -60 179 -192 315 -377 387 l-66 26 -3310 1 c-2041 1 -3329 -2 -3360 -8z"/></clipPath>
+    <clipPath id="pixel-skin"><path transform="translate(0.000000,1254.000000) scale(0.100000,-0.100000)" d="M3054 8796 c-51 -24 -84 -59 -104 -111 -17 -45 -14 -3797 4 -3838 18 -44 88 -105 128 -112 18 -3 571 -4 1228 -3 l1195 3 84 43 c101 51 163 100 254 202 137 153 202 285 358 730 139 398 275 596 529 769 136 94 320 179 765 356 983 391 1471 696 1783 1115 128 170 319 604 310 701 -6 56 -39 106 -95 141 l-38 23 -3175 2 -3175 3 -51 -24z"/></clipPath>
+    <clipPath id="curled-peel"><path transform="translate(0.000000,1254.000000) scale(0.100000,-0.100000)" d="M9270 7933 c-63 -88 -230 -259 -340 -349 -311 -252 -716 -465 -1415 -744 -624 -249 -762 -321 -937 -488 -183 -175 -265 -323 -408 -737 -127 -367 -203 -512 -355 -673 -78 -84 -170 -149 -265 -189 l-55 -24 90 4 c384 17 1160 567 2385 1692 696 639 1040 1023 1263 1411 118 205 123 219 37 97z"/></clipPath>
+    <clipPath id="label"><rect x="294" y="373" width="665" height="408" rx="22"/></clipPath>
+    <linearGradient id="edge" x1="300" y1="322" x2="950" y2="1036" gradientUnits="userSpaceOnUse"><stop stop-color="#111119"/><stop offset=".65" stop-color="#14141c"/><stop offset="1" stop-color="#101019"/></linearGradient>
+    <linearGradient id="shell" x1="190" y1="385" x2="1030" y2="1014" gradientUnits="userSpaceOnUse"><stop stop-color="#56546a"/><stop offset=".45" stop-color="#4b4a60"/><stop offset="1" stop-color="#454458"/></linearGradient>
+    <linearGradient id="rim" x1="165" y1="456" x2="1060" y2="344" gradientUnits="userSpaceOnUse"><stop stop-color="#858196"/><stop offset=".38" stop-color="#555168"/><stop offset=".72" stop-color="#525066"/><stop offset="1" stop-color="#686478"/></linearGradient>
+    <linearGradient id="face" x1="296" y1="800" x2="959" y2="1014" gradientUnits="userSpaceOnUse"><stop stop-color="#4d4b61"/><stop offset=".5" stop-color="#464559"/><stop offset="1" stop-color="#454459"/></linearGradient>
+    <linearGradient id="label-lip" x1="0" y1="794" x2="0" y2="809" gradientUnits="userSpaceOnUse"><stop stop-color="#393747"/><stop offset=".55" stop-color="#807d94"/><stop offset="1" stop-color="#6c6b81"/></linearGradient>
+    <linearGradient id="label-base" x1="650" y1="395" x2="875" y2="782" gradientUnits="userSpaceOnUse"><stop stop-color="#92909e"/><stop offset="1" stop-color="#838393"/></linearGradient>
+    <linearGradient id="peel" x1="615" y1="575" x2="805" y2="742" gradientUnits="userSpaceOnUse"><stop stop-color="#f9f9fa"/><stop offset=".38" stop-color="#e8e8eb"/><stop offset=".75" stop-color="#cfcfd4"/><stop offset="1" stop-color="#b9bbc4"/></linearGradient>
+    <linearGradient id="groove" x1="0" y1="0" x2="0" y2="31" gradientUnits="userSpaceOnUse"><stop stop-color="#191923"/><stop offset=".33" stop-color="#252430"/><stop offset="1" stop-color="#363544"/></linearGradient>
+    <linearGradient id="groove-bevel" x1="0" y1="0" x2="0" y2="40" gradientUnits="userSpaceOnUse"><stop offset=".55" stop-color="#343342"/><stop offset="1" stop-color="#89859e"/></linearGradient>
+    <linearGradient id="slot-rim" x1="0" y1="873" x2="0" y2="933" gradientUnits="userSpaceOnUse"><stop stop-color="#1a1924"/><stop offset=".65" stop-color="#434156"/><stop offset="1" stop-color="#7e7b92"/></linearGradient>
+    <linearGradient id="slot" x1="0" y1="875" x2="0" y2="922" gradientUnits="userSpaceOnUse"><stop stop-color="#1b1b25"/><stop offset=".5" stop-color="#272632"/><stop offset="1" stop-color="#2a2a36"/></linearGradient>
+    <linearGradient id="screw" x1="0" y1="946" x2="0" y2="980" gradientUnits="userSpaceOnUse"><stop stop-color="#bebbc9"/><stop offset=".5" stop-color="#9f9caf"/><stop offset="1" stop-color="#b8b5c6"/></linearGradient>
+    <filter id="peel-shadow" x="-20%" y="-20%" width="150%" height="150%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="9"/><feOffset dx="12" dy="14"/></filter>
   </defs>
-  <rect id="bg" x="24" y="24" width="464" height="464" rx="96" fill="#26233f"/>
-  <g id="art">
-    <rect x="72" y="104" width="368" height="304" rx="20" fill="url(#screen)"/>
-    <rect x="104" y="130" width="304" height="44" rx="10" fill="url(#logo)"/>
-    <g fill="#ffffff">
-      <rect x="104" y="206" width="196" height="18" rx="6"/>
-      <rect x="104" y="246" width="236" height="18" rx="6"/>
-      <rect x="104" y="326" width="168" height="18" rx="6"/>
-      <rect x="104" y="366" width="216" height="18" rx="6"/>
-    </g>
-    <rect x="88" y="278" width="336" height="34" rx="8" fill="#ffffff" fill-opacity="0.28"/>
-    <rect x="104" y="286" width="252" height="18" rx="6" fill="#fff3a8"/>
+  <!-- Shell and stepped shoulders -->
+  <rect x="100" y="318" width="1054" height="724" fill="url(#edge)" clip-path="url(#cartridge-outline)"/>
+  <path id="shell-body" d="M169 456H238Q267 456 267 428V386Q267 342 310 342H943Q986 342 986 386V428Q986 456 1015 456H1086Q1129 456 1129 499V969Q1129 1014 1086 1014H169Q125 1014 125 969V499Q125 456 169 456Z" fill="url(#shell)"/>
+  <path d="M125 499Q125 456 169 456H238Q267 456 267 428V386Q267 342 310 342H943Q986 342 986 386V428Q986 456 1015 456H1086Q1129 456 1129 499V482Q1121 472 1086 472H1014Q970 472 970 429V386Q970 358 942 358H311Q283 358 283 386V429Q283 472 239 472H169Q137 472 125 488Z" fill="url(#rim)"/>
+  <!-- Lower face and inset vertical seams -->
+  <path d="M278 769H976V1014H278Z" fill="#292936"/>
+  <path d="M296 790H959V1014H296Z" fill="url(#face)"/>
+  <path d="M295 784H959V807H313Q301 807 295 802Z" fill="url(#label-lip)"/>
+  <!-- Label frame and exposed surface -->
+  <rect x="278" y="358" width="698" height="439" rx="36" fill="#101018"/>
+  <rect x="294" y="373" width="665" height="408" rx="22" fill="url(#label-base)"/>
+  <g clip-path="url(#label)"><g filter="url(#peel-shadow)" opacity=".65"><g clip-path="url(#curled-peel)"><rect x="500" y="370" width="480" height="430" fill="#11111b"/></g></g></g>
+  <!-- Every full tile is exactly 68 by 68 viewBox units. -->
+  <g id="pixel-grid" clip-path="url(#pixel-skin)" shape-rendering="crispEdges">
+    <rect x="294" y="373" width="68" height="68" fill="#f923ad"/>
+    <rect x="362" y="373" width="68" height="68" fill="#fc419c"/>
+    <rect x="430" y="373" width="68" height="68" fill="#f10b69"/>
+    <rect x="498" y="373" width="68" height="68" fill="#e50a3f"/>
+    <rect x="566" y="373" width="68" height="68" fill="#fd3d24"/>
+    <rect x="634" y="373" width="68" height="68" fill="#fd6411"/>
+    <rect x="702" y="373" width="68" height="68" fill="#fd9504"/>
+    <rect x="770" y="373" width="68" height="68" fill="#fdaf02"/>
+    <rect x="838" y="373" width="68" height="68" fill="#ffe103"/>
+    <rect x="906" y="373" width="68" height="68" fill="#fdb002"/>
+    <rect x="294" y="441" width="68" height="68" fill="#fb4cce"/>
+    <rect x="362" y="441" width="68" height="68" fill="#f30a72"/>
+    <rect x="430" y="441" width="68" height="68" fill="#dd0541"/>
+    <rect x="498" y="441" width="68" height="68" fill="#fd3a27"/>
+    <rect x="566" y="441" width="68" height="68" fill="#fd6612"/>
+    <rect x="634" y="441" width="68" height="68" fill="#fd9c03"/>
+    <rect x="702" y="441" width="68" height="68" fill="#fdad02"/>
+    <rect x="770" y="441" width="68" height="68" fill="#fdc602"/>
+    <rect x="838" y="441" width="68" height="68" fill="#fda602"/>
+    <rect x="906" y="441" width="68" height="68" fill="#fd9002"/>
+    <rect x="294" y="509" width="68" height="68" fill="#5e13c9"/>
+    <rect x="362" y="509" width="68" height="68" fill="#7920cc"/>
+    <rect x="430" y="509" width="68" height="68" fill="#962ddc"/>
+    <rect x="498" y="509" width="68" height="68" fill="#09b5f3"/>
+    <rect x="566" y="509" width="68" height="68" fill="#01e4ec"/>
+    <rect x="634" y="509" width="68" height="68" fill="#04cd56"/>
+    <rect x="702" y="509" width="68" height="68" fill="#cace02"/>
+    <rect x="770" y="509" width="68" height="68" fill="#fc7603"/>
+    <rect x="838" y="509" width="68" height="68" fill="#fd9702"/>
+    <rect x="906" y="509" width="68" height="68" fill="#fd9002"/>
+    <rect x="294" y="577" width="68" height="68" fill="#1f1ecb"/>
+    <rect x="362" y="577" width="68" height="68" fill="#4a46f5"/>
+    <rect x="430" y="577" width="68" height="68" fill="#08adf6"/>
+    <rect x="498" y="577" width="68" height="68" fill="#01e3ee"/>
+    <rect x="566" y="577" width="68" height="68" fill="#02a148"/>
+    <rect x="634" y="577" width="68" height="68" fill="#289d09"/>
+    <rect x="702" y="577" width="68" height="68" fill="#91c400"/>
+    <rect x="770" y="577" width="68" height="68" fill="#e5b900"/>
+    <rect x="838" y="577" width="68" height="68" fill="#fcb002"/>
+    <rect x="906" y="577" width="68" height="68" fill="#fd9002"/>
+    <rect x="294" y="645" width="68" height="68" fill="#0048fc"/>
+    <rect x="362" y="645" width="68" height="68" fill="#0378fc"/>
+    <rect x="430" y="645" width="68" height="68" fill="#02e3f0"/>
+    <rect x="498" y="645" width="68" height="68" fill="#05cf54"/>
+    <rect x="566" y="645" width="68" height="68" fill="#76d704"/>
+    <rect x="634" y="645" width="68" height="68" fill="#72bb00"/>
+    <rect x="702" y="645" width="68" height="68" fill="#a0cb00"/>
+    <rect x="770" y="645" width="68" height="68" fill="#e5b900"/>
+    <rect x="838" y="645" width="68" height="68" fill="#fcb002"/>
+    <rect x="906" y="645" width="68" height="68" fill="#fd9002"/>
+    <rect x="294" y="713" width="68" height="68" fill="#0060fc"/>
+    <rect x="362" y="713" width="68" height="68" fill="#10a4fc"/>
+    <rect x="430" y="713" width="68" height="68" fill="#05cc55"/>
+    <rect x="498" y="713" width="68" height="68" fill="#85dc04"/>
+    <rect x="566" y="713" width="68" height="68" fill="#5bbb00"/>
+    <rect x="634" y="713" width="68" height="68" fill="#72bb00"/>
+    <rect x="702" y="713" width="68" height="68" fill="#a0cb00"/>
+    <rect x="770" y="713" width="68" height="68" fill="#e5b900"/>
+    <rect x="838" y="713" width="68" height="68" fill="#fcb002"/>
+    <rect x="906" y="713" width="68" height="68" fill="#fd9002"/>
+  </g>
+  <g id="peeling-label" clip-path="url(#curled-peel)"><rect x="510" y="380" width="470" height="420" fill="url(#peel)"/></g>
+  <!-- Recessed grips -->
+  <g transform="translate(0 552)">
+    <path d="M125 0H241C252 0 260 8 260 19V23C260 34 252 40 241 40H125Z" fill="url(#groove-bevel)"/>
+    <path d="M125 0H241C252 0 260 7 260 16C260 25 252 31 241 31H125Z" fill="url(#groove)"/>
+    <path d="M1129 0H1013C1002 0 994 8 994 19V23C994 34 1002 40 1013 40H1129Z" fill="url(#groove-bevel)"/>
+    <path d="M1129 0H1013C1002 0 994 7 994 16C994 25 1002 31 1013 31H1129Z" fill="url(#groove)"/>
+  </g>
+  <g transform="translate(0 634)">
+    <path d="M125 0H241C252 0 260 8 260 19V23C260 34 252 40 241 40H125Z" fill="url(#groove-bevel)"/>
+    <path d="M125 0H241C252 0 260 7 260 16C260 25 252 31 241 31H125Z" fill="url(#groove)"/>
+    <path d="M1129 0H1013C1002 0 994 8 994 19V23C994 34 1002 40 1013 40H1129Z" fill="url(#groove-bevel)"/>
+    <path d="M1129 0H1013C1002 0 994 7 994 16C994 25 1002 31 1013 31H1129Z" fill="url(#groove)"/>
+  </g>
+  <g transform="translate(0 716)">
+    <path d="M125 0H241C252 0 260 8 260 19V23C260 34 252 40 241 40H125Z" fill="url(#groove-bevel)"/>
+    <path d="M125 0H241C252 0 260 7 260 16C260 25 252 31 241 31H125Z" fill="url(#groove)"/>
+    <path d="M1129 0H1013C1002 0 994 8 994 19V23C994 34 1002 40 1013 40H1129Z" fill="url(#groove-bevel)"/>
+    <path d="M1129 0H1013C1002 0 994 7 994 16C994 25 1002 31 1013 31H1129Z" fill="url(#groove)"/>
+  </g>
+  <!-- Bottom slot and screw heads -->
+  <rect x="355" y="873" width="544" height="60" rx="30" fill="url(#slot-rim)"/>
+  <rect x="357" y="874" width="540" height="49" rx="24.5" fill="url(#slot)"/>
+  <g id="screws">
+    <circle cx="213" cy="963" r="26" fill="#0c0c14"/>
+    <circle cx="213" cy="963" r="18" fill="url(#screw)" stroke="#292735" stroke-width="2"/>
+    <circle cx="1041" cy="963" r="26" fill="#0c0c14"/>
+    <circle cx="1041" cy="963" r="18" fill="url(#screw)" stroke="#292735" stroke-width="2"/>
   </g>
 </svg>

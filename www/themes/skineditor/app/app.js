@@ -48,8 +48,14 @@
   tabs.forEach(function (t, i) {
     t.addEventListener('click', function () { showTab(t.id); });
     t.addEventListener('keydown', function (e) {
-      var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      var d = /^(ArrowRight|ArrowDown)$/.test(e.key) ? 1 : /^(ArrowLeft|ArrowUp)$/.test(e.key) ? -1 : 0;
+      if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        var edge = tabs[e.key === 'Home' ? 0 : tabs.length - 1];
+        showTab(edge.id); edge.focus(); return;
+      }
       if (d) {
+        e.preventDefault();
         var n = tabs[(i + d + tabs.length) % tabs.length];
         showTab(n.id);
         n.focus();
@@ -83,8 +89,9 @@
   var ED = window.SkinEditor;
   function canWrite() { return !!(window.showOpenFilePicker && window.showSaveFilePicker); }
   var TYPES = [{ description: 'Menu skins', accept: { 'application/octet-stream': ['.skin'] } }];
-  var OPEN_TYPES = [{ description: 'Menu skins, old menus (menu.bin, m3nu.bin) and themes (.thm)',
-                      accept: { 'application/octet-stream': ['.skin', '.bin', '.thm'] } }];
+  var OPEN_TYPES = [{ description: 'Menu skins, skin editor projects, old menus (menu.bin, m3nu.bin) and themes (.thm)',
+                      accept: { 'application/octet-stream': ['.skin', '.skinproj', '.bin', '.thm'] } }];
+  var PROJECT_TYPES = [{ description: 'Skin editor projects', accept: { 'application/octet-stream': ['.skinproj'] } }];
   var busy = false;
 
   function report(text) {
@@ -177,7 +184,7 @@
       return openHandle(hs[0]);
     }).catch(function (e) {
       if (!aborted(e)) {
-        report('The file can\'t be opened: ' + e.message);
+        report('Could not open file: ' + e.message);
       }
     }).then(function () { busy = false; });
   }
@@ -232,6 +239,47 @@
     });
   }
 
+  // the project file (the skin with its pictures, to go on editing it):
+  // to the file it was opened from or last saved to, while the skin keeps
+  // its name (ED.projectName); else asking where
+  function saveProject() {
+    if (busy) {
+      return;
+    }
+    if (!canWrite()) {
+      ED.downloadProject();
+      return;
+    }
+    var bytes = ED.project();
+    var name = ED.projectName();
+    var doc = ED.doc();
+    var h = doc.projHandle && doc.projHandle.name === name ? doc.projHandle : null;
+    busy = true;
+    (h ? writable(h).then(function (ok) {
+      if (!ok) {
+        throw new Error('the browser wasn\'t allowed to write ' + name + '.');
+      }
+      return h;
+    }) : window.showSaveFilePicker({ suggestedName: name, types: PROJECT_TYPES, id: 'skins' })).then(function (fh) {
+      return fh.createWritable().then(function (w) {
+        return w.write(bytes).then(function () { return w.close(); });
+      }).then(function () {
+        if (ED.doc() === doc) {
+          doc.projHandle = fh;
+          ED.projectSaved(fh.name);
+        }
+        ED.note('Saved the project to ' + fh.name + '. Open it to go on editing this skin.');
+      });
+    }).catch(function (e) {
+      if (!aborted(e)) {
+        report('The project wasn\'t saved: ' + e.message);
+      }
+    }).then(function () {
+      busy = false;
+      fileButtons();
+    });
+  }
+
   function fileButtons() {
     var doc = ED.doc();
     var name = ED.name();
@@ -239,18 +287,22 @@
     $('file-save').title = !canWrite() ? 'Download the skin file (Ctrl+S); copy it to /sd2snes/skins/ on the SD card' :
       inPlace ? 'Save to ' + doc.handle.name + ' (Ctrl+S)' : 'Save the skin file: choose where (Ctrl+S)';
     $('file-saveas').hidden = !canWrite();
+    var pname = ED.projectName();
+    $('file-saveproj').title = 'Save the project: the skin with its pictures and settings, to go on editing it later' +
+      (!canWrite() ? ' (downloads ' + pname + ')' : doc.projHandle && doc.projHandle.name === pname ? ' (to ' + pname + ')' : '');
   }
 
   $('file-open').addEventListener('click', openFile);
   $('file-save').addEventListener('click', function () { saveFile(false); });
   $('file-saveas').addEventListener('click', function () { saveFile(true); });
+  $('file-saveproj').addEventListener('click', saveProject);
   $('file-name').addEventListener('input', fileButtons);
   $('new').addEventListener('click', fileButtons);
   if ('launchQueue' in window) {
     window.launchQueue.setConsumer(function (params) {
       if (params.files && params.files.length) {
         openHandle(params.files[0]).catch(function (e) {
-          report('The file can\'t be opened: ' + e.message);
+          report('Could not open file: ' + e.message);
         });
       }
     });
@@ -328,7 +380,7 @@
     toggle.classList.toggle('warn', !!warn);
     toggle.textContent = !items.length ? '' : items.length === 1 ? items[0].textContent :
       items.length + ' notes' + (warn ? ' (' + list.querySelectorAll('li.warn').length + ' to check)' : '');
-    toggle.title = items.length ? 'Show the notes on the opened file' : '';
+    toggle.title = items.length ? 'File details' : '';
     showNotes(!!warn);
   }).observe(list, { childList: true });
 
@@ -339,6 +391,7 @@
     var name = $('file-name').value.trim();
     document.title = (changed ? '● ' : '') + (name ? name + ' – ' : '') + 'Skin Editor';
     $('changed-mark').hidden = !changed;
+    $('document-status').textContent = changed ? 'Unsaved changes' : 'Ready';
   }
   document.addEventListener('skineditor:update', function (e) {
     changed = !!(e.detail && e.detail.changed);
@@ -348,6 +401,22 @@
   });
   $('file-name').addEventListener('input', title);
   title();
+
+  // the toolbar: the editor's name beside the icon only while everything
+  // fits in one row; where even the icon alone doesn't make it fit, the
+  // toolbar takes a second row (narrow windows wrap it anyway, app.css)
+  var toolbar = document.querySelector('.toolbar');
+  function fitToolbar() {
+    toolbar.classList.remove('compact', 'wrap');
+    if (toolbar.scrollWidth > toolbar.clientWidth) {
+      toolbar.classList.add('compact');
+      if (toolbar.scrollWidth > toolbar.clientWidth) {
+        toolbar.classList.add('wrap');
+      }
+    }
+  }
+  new ResizeObserver(fitToolbar).observe(toolbar);
+  new MutationObserver(fitToolbar).observe(toolbar, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
   // ---------------------------------------------------------------------
   // installing; the service worker answers from its copies of the files
