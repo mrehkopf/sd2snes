@@ -453,9 +453,12 @@ void CDC_BulkOut_resume(void) {
 #ifdef USB_EP_OUT_KEEPS_UNREAD
   if (cdc_bulkOUT_deferred && !usbint_server_busy()) {
     USB_DisableIRQ();
+    unsigned dat = usbint_rx_dat();
     cdc_bulkOUT_deferred = 0;
     CDC_BulkOut();
-    USB_EnableIRQ();
+    // usbint_recv_flit turns the IRQ off when a command with a data phase
+    // comes in, until usbint_handler_cmd is ready for the data: leave it off
+    if (dat || !usbint_rx_dat()) USB_EnableIRQ();
   }
 #endif
 }

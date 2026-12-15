@@ -422,6 +422,9 @@ int usbint_server_dat() {
 
 int usbint_server_reset() { return reset_state; }
 
+// a command's data phase is being received (usbint_recv_flit)
+int usbint_rx_dat(void) { return cmdDat; }
+
 void usbint_check_connect(void) {
     static unsigned connected_prev = 0;
 
