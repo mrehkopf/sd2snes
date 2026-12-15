@@ -8,6 +8,9 @@ Unreleased
          short
  * [Mk3] USB: a command that waited in the endpoint while another one was
          handled now starts its data phase as one read at once does
+ * [All] Game loop: drop the CIC state debug print every 250 ms and run
+         the SRAM reliability check every 100 ms instead of on every pass;
+         both held up USB commands (about 10 ms and 3 ms)
 
 v1.12.0
 =======
