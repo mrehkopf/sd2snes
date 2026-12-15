@@ -348,7 +348,9 @@ void usbint_recv_block(void) {
 
                 // generate next offset and size
                 if (server_info.opcode == USBINT_SERVER_OPCODE_VPUT && count == server_info.size) {
-                    while (server_info.vector_count < 8) {
+                    // slots 0-7 only: slot 8 would be byte 64, past the 64-byte
+                    // command, where a previous 512-byte command left its bytes
+                    while (server_info.vector_count < 7) {
                         server_info.vector_count++;
                         //PRINT_MSG("[ next]");
 
@@ -852,7 +854,9 @@ int usbint_handler_dat(void) {
 
                 // generate next offset and size
                 if (server_info.opcode == USBINT_SERVER_OPCODE_VGET && count == server_info.size) {
-                    while (server_info.vector_count < 8) {
+                    // slots 0-7 only: slot 8 would be byte 64, past the 64-byte
+                    // command, where a previous 512-byte command left its bytes
+                    while (server_info.vector_count < 7) {
                         server_info.vector_count++;
 
                         if (cmd_buffer[32 + server_info.vector_count * 4]) {

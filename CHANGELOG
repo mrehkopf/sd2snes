@@ -2,6 +2,8 @@ Unreleased
 ==========
  * [Mk3] Faster MCU reads of SNES memory (such as USB GET): the SPI read
          loops no longer straddle flash accelerator lines
+ * [All] USB: fix VGET and VPUT with fewer than 8 regions taking bytes 64-67
+         of the command buffer, past the 64-byte command, for a 9th region
 
 v1.12.0
 =======
