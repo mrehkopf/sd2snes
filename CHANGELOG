@@ -4,6 +4,8 @@ Unreleased
          loops no longer straddle flash accelerator lines
  * [All] USB: fix VGET and VPUT with fewer than 8 regions taking bytes 64-67
          of the command buffer, past the 64-byte command, for a 9th region
+ * [All] USB: fix a race in CDC_block_send that could cut a sent block
+         short
 
 v1.12.0
 =======
