@@ -6,6 +6,8 @@ Unreleased
          of the command buffer, past the 64-byte command, for a 9th region
  * [All] USB: fix a race in CDC_block_send that could cut a sent block
          short
+ * [Mk3] USB: a command that waited in the endpoint while another one was
+         handled now starts its data phase as one read at once does
 
 v1.12.0
 =======
