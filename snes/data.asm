@@ -119,13 +119,17 @@ sbg_line:       .word 0       ; sbg_compute: line of the row
 sbg_chainline:  .word 0       ; sbg_upload: line of the row
 sbg_cur:        .word 0       ; sbg_upload: OBSEL value of the last chain entry
 sbg_moved:      .word 0       ; sbg_advance: bits changed in the position
+sbg_wrapx:      .word 0       ; size of the picture, 8.8 fixed point (0: 256
+sbg_wrapy:      .word 0       ; pixels); the position wraps around there
+sbg_mrows:      .word 0       ; map rows of the picture
+sbg_mapend:     .word 0       ; offset in sbg_map after the last map row
 sbg_params:                   ; from the chunk (SBG_PARAMS_SIZE bytes)
 sbg_top:        .byte 0       ; first line
                 .byte 0
 sbg_dx:         .word 0       ; speed, 8.8 fixed point
 sbg_dy:         .word 0
 sbg_pages:      .fill SBG_MAP_ROWS ; sprite page per map row
-sbg_map:        .fill SBG_MAP_SIZE * 2 ; rows of OAM tile and attribute words, twice
+sbg_map:        .fill SBG_MAP_SIZE * 2 ; rows of OAM tile and attribute words, repeated (scrl)
 sbg_oam:        .fill SBG_OAM_SIZE ; OAM entries SBG_FIRST...
 
 ;----------hdma tables in WRAM (must be stable when cartridge is cut off)

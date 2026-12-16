@@ -1,7 +1,7 @@
 # Menu skin file format
 
 A skin changes the look of the sd2snes menu: palette, font, logo, background gradient, selection
-bar and background sprites. This document describes version 1 of the file format.
+bar and background sprites. Each chunk of a skin (see "Structure") has a version of its own.
 
 ## Using a skin
 
@@ -53,7 +53,7 @@ Chunk header (12 bytes, little endian):
 | Offset | Size | Contents |
 | --- | --- | --- |
 | 0 | 3 | `SNS` |
-| 3 | 1 | Version of this chunk's payload format, currently 1 |
+| 3 | 1 | Version of this chunk's payload format: 1, for `SCRL` also 2 |
 | 4 | 4 | ID, 4 ASCII characters (see below) |
 | 8 | 4 | Payload length *n* |
 | 12 | *n* | Payload |
@@ -77,7 +77,7 @@ The menu applies the chunks in file order:
 | `GRAD` | Background gradient (per line) | 896 |
 | `CRSR` | Selection bar | 2 + 8 × height |
 | `OAMT` | Background sprites | 228 + 4 × sprites + ⌈sprites / 4⌉ + 32 × tiles |
-| `SCRL` | Scrolling background | 142 |
+| `SCRL` | Scrolling background | 142, version 2: 144 |
 | `EDIT` | Settings of the skin editor; the menu skips it | any |
 
 A skin with every asset at its maximum size is about 63.8 KB, within the 64 KB limit.
@@ -304,7 +304,8 @@ Limits of the SNES: at most 32 sprites and 34 sprite tiles (8 pixels wide each) 
 ### `SCRL`: scrolling background
 
 A background picture that repeats and scrolls, made of 32x32 sprites. Its tiles are in the `OAMT`
-chunk; this chunk says which block of 32x32 pixels goes where, and how fast it moves.
+chunk; this chunk says which block of 32x32 pixels goes where, and how fast it moves. Version 2
+adds the size of the picture.
 
 | Offset | Size | Contents |
 | --- | --- | --- |
@@ -314,12 +315,20 @@ chunk; this chunk says which block of 32x32 pixels goes where, and how fast it m
 | 4 | 2 | Vertical speed: pixels per frame the picture moves up, signed, 8.8 fixed point |
 | 6 | 8 | Sprite page of each map row (0-2) |
 | 14 | 128 | Map: 8 rows of 8 blocks, 16 bits each |
+| 142 | 1 | Version 2: width of the picture in blocks (1-8) |
+| 143 | 1 | Version 2: height of the picture in blocks (1-8) |
 
-The map is 256x256 pixels and wraps around in both directions. A smaller picture simply repeats in
-the map. A map entry is the third and fourth byte of an OAM entry (see `OAMT`): tile (low 8 bits),
-attributes (tile bit 8, palette, priority, flips). The tile is the first of a 4x4 block in rows of
-16 tiles. 0 means no sprite there.
+The picture is the top left part of the map, as many blocks wide and high as version 2 says, and
+repeats in both directions; the rest of the map is not used. In version 1 the picture is the
+whole map, 256x256 pixels; a smaller picture whose width and height divide 256 (32, 64 or 128
+pixels) can be written as version 1 by repeating it in the map. Menus up to v1.12.0 know only
+version 1 and skip a chunk of version 2, so they show the skin without its background. A map
+entry is the third and fourth byte of an OAM entry (see `OAMT`): tile (low 8 bits), attributes
+(tile bit 8, palette, priority, flips). The tile is the first of a 4x4 block in rows of 16 tiles.
+0 means no sprite there.
 
+- **Speeds:** a speed of the picture's width (or height) or more moves it as that speed modulo the
+  size does.
 - **First line:** no sprites at all show above this line, including those of `OAMT`. 56 keeps the
   background out of the logo; with 0 it covers the whole screen and shows through the transparent
   pixels of the logo.
@@ -335,8 +344,9 @@ attributes (tile bit 8, palette, priority, flips). The tile is the first of a 4x
 - **Pages:** the sprite page changes with the map rows as they move. An `OAMT` sprite that is to stay
   the same must not depend on the page, so its tiles should be 64-255 if the map rows use more than
   one page; `OAMT`'s own sprite pages are ignored. A row of the map must fit into tiles 64-255 and
-  one page, so at most 60 different blocks fit (12 + 3 × 16). While a game starts, the page stays as
-it is (see `OAMT`).
+  one page, so at most 60 different blocks fit (12 + 3 × 16). A picture of 256x224 pixels has 56
+  blocks, so they fit even when all of them differ. While a game starts, the page stays as it is
+  (see `OAMT`).
 - **Palette:** use sprite palettes 4-7 so that the selection bar lights up the background too.
 - **Priority:** 0, as for other pictures behind the text.
 

@@ -42,11 +42,13 @@ SBG_SPRITES     = SBG_COLS * SBG_ROWS
 SBG_FIRST       = OAMT_MAX_SPRITES - SBG_SPRITES
 SBG_OAM_SIZE    = SBG_SPRITES * 4
 SBG_HIGH_SIZE   = SBG_SPRITES / 4
-SBG_MAP_ROWS    = 8             ; rows of the map, a power of two
-SBG_MAP_COLS    = 8             ; blocks per row, a power of two
+SBG_MAP_ROWS    = 8             ; rows of the map, at most
+SBG_MAP_COLS    = 8             ; blocks per row, at most
 SBG_MAP_SIZE    = SBG_MAP_ROWS * SBG_MAP_COLS * 2
 SBG_PARAMS_SIZE = 6 + SBG_MAP_ROWS ; first line, 0, speeds, pages (sbg_params)
 SCRL_SIZE       = SBG_PARAMS_SIZE + SBG_MAP_SIZE
+SCRL_VERSION2   = 2             ; SCRL with the size of the picture
+SCRL2_SIZE      = SCRL_SIZE + 2 ; columns, rows
 SBG_PARKED      = 224 << 8      ; X and Y of an OAM entry below the screen
         .cerror SBG_FIRST % 8 != 0, "the high table bits of the background must start on a word"
         .cerror SBG_FIRST + SBG_SPRITES > OAMT_MAX_SPRITES, "the background must leave the menu's sprites alone"
@@ -500,7 +502,7 @@ Frame .block
   len           .word ?         ; payload length
   left          .word ?         ; bytes after the current chunk
   id            .dword ?        ; ID of the current chunk
-  version       .word ?         ; "S", version
+  version       .word ?         ; "S", version; then the version alone
   src           .word ?         ; handlers: source address
   size          .word ?         ; handlers: size
   count         .word ?         ; handlers: number of items
@@ -565,24 +567,26 @@ next:
   sta Frame.ptr                 ; the payload
   lda Frame.version
   and #$ff00
-  cmp #SKIN_VERSION << 8
-  bne skip
+  sta Frame.version             ; (in the high byte, as in chunk_types)
   ldx #$0000
 find:
   lda @l chunk_types,x
-  beq skip                      ; unknown ID
+  beq skip                      ; unknown ID or version
   cmp Frame.id
   bne +
   lda @l chunk_types+2,x
   cmp Frame.id+2
+  bne +
+  lda @l chunk_types+4,x
+  cmp Frame.version
   beq found
 + txa
   clc
-  adc #6
+  adc #8
   tax
   bra find
 found:
-  jsr (chunk_types+4,x)
+  jsr (chunk_types+6,x)
   rep #$30
   .al
   .xl
@@ -597,21 +601,24 @@ done:
   .leave
   rts
 
+; the chunks the menu knows: ID, version (in the high byte), handler
 chunk_types:
   .text "CGEN"
-  .word <>cgen
+  .word SKIN_VERSION << 8, <>cgen
   .text "FONT"
-  .word <>font
+  .word SKIN_VERSION << 8, <>font
   .text "LOGO"
-  .word <>logo
+  .word SKIN_VERSION << 8, <>logo
   .text "GRAD"
-  .word <>grad
+  .word SKIN_VERSION << 8, <>grad
   .text "CRSR"
-  .word <>crsr
+  .word SKIN_VERSION << 8, <>crsr
   .text "OAMT"
-  .word <>oamt
+  .word SKIN_VERSION << 8, <>oamt
   .text "SCRL"
-  .word <>scrl
+  .word SKIN_VERSION << 8, <>scrl
+  .text "SCRL"
+  .word SCRL_VERSION2 << 8, <>scrl
   .word 0
 
 ; The handlers run in the frame of walk_skin with A, X and Y 16-bit; they
@@ -876,46 +883,131 @@ oamt_tiles:
 oamt_out:
   rts
 
-; scrolling background: first line, 0, speeds, pages, map (the map goes to
-; WRAM with each row twice, so that sbg_compute needs no wrap-around in a row)
+; scrolling background: first line, 0, speeds, pages, map; version 2 adds
+; the size of the picture in blocks (columns, rows; version 1: 8 and 8). The
+; map goes to WRAM with the columns of each row repeated over twice the
+; width of the map, so that sbg_compute needs no wrap-around in a row.
 scrl:
   .al
   .xl
-  lda Frame.len
-  cmp #SCRL_SIZE
-  bne scrl_out
+  lda #SBG_MAP_COLS | SBG_MAP_ROWS << 8
+  ldx #SCRL_SIZE
+  ldy Frame.version
+  cpy #SKIN_VERSION << 8
+  beq +
+  ldy #SCRL_SIZE
+  lda [Frame.ptr],y             ; columns, rows
+  ldx #SCRL2_SIZE
++ cpx Frame.len
+  bne scrl_no
+  tax
+  and #$00ff
+  beq scrl_no
+  cmp #SBG_MAP_COLS+1
+  bcs scrl_no
+  sta Frame.src                 ; columns
+  txa
+  xba
+  and #$00ff
+  beq scrl_no
+  cmp #SBG_MAP_ROWS+1
+  bcs scrl_no
+  sta Frame.count               ; rows
   lda [Frame.ptr]               ; first line, 0
   cmp #128                      ; (the line count of an HDMA table entry)
-  bcs scrl_out
+  bcc scrl_ok
+scrl_no:
+  rts
+scrl_ok:
   ldy #SBG_PARAMS_SIZE-2
 - lda [Frame.ptr],y
   sta sbg_params,y
   dey
   dey
   bpl -
-  ldy #SBG_PARAMS_SIZE
+  lda Frame.count
+  sta sbg_mrows
+  .rept 5                       ; rows * SBG_MAP_COLS * 4: the end of the map
+  asl                           ; in sbg_map
+  .endrept
+  .cerror SBG_MAP_COLS * 4 != 1 << 5, "a row of sbg_map is no longer 32 bytes"
+  sta sbg_mapend
+  lda Frame.count
+  xba                           ; the height in 8.8 fixed point (0: 256
+  .rept 5                       ; pixels, where the position wraps around by
+  asl                           ; itself)
+  .endrept
+  sta sbg_wrapy
+  sta Frame.size
+  lda sbg_dy
+  jsr scrl_speed
+  sta sbg_dy
+  lda Frame.src
+  xba                           ; the width
+  .rept 5
+  asl
+  .endrept
+  sta sbg_wrapx
+  sta Frame.size
+  lda sbg_dx
+  jsr scrl_speed
+  sta sbg_dx
+  ldy #SBG_PARAMS_SIZE          ; the map: each row from its first column
   ldx #$0000
+scrl_row:
+  sty Frame.sprites             ; (the row's first column in the chunk)
+  lda #SBG_MAP_COLS*2
+  sta Frame.size                ; (entries left in the row in WRAM)
 - lda [Frame.ptr],y
   sta sbg_map,x
-  sta sbg_map+SBG_MAP_COLS*2,x
-  iny
-  iny
   inx
   inx
-  txa
-  bit #SBG_MAP_COLS*2-1
-  bne +
-  clc                           ; the next row, after the copy
-  adc #SBG_MAP_COLS*2
-  tax
-+ cpy #SCRL_SIZE
+  iny
+  iny
+  tya
+  sec
+  sbc Frame.sprites
+  lsr
+  cmp Frame.src
+  bcc +
+  ldy Frame.sprites             ; after the last column: the first one
++ dec Frame.size
   bne -
+  lda Frame.sprites
+  clc
+  adc #SBG_MAP_COLS*2           ; the next row of the chunk
+  tay
+  cpy #SCRL_SIZE
+  bcc scrl_row
   stz sbg_x
   stz sbg_y
   lda #$0001
   sta sbg_on
-scrl_out:
   rts
+
+; A: a speed (8.8 fixed point, signed); Frame.size: the width or height of the
+; picture (8.8, 0: 256 pixels). Returns the speed modulo the size, with its
+; sign, so that sbg_advance needs to wrap the position around only once.
+scrl_speed:
+  .al
+  .xl
+  ldx Frame.size
+  beq scrl_speed_out            ; 256 pixels: any speed is less
+  cmp #$8000
+  bcc scrl_speed_mod
+  eor #$ffff                    ; moving the other way: the same on the size
+  inc a
+  jsr scrl_speed_mod
+  eor #$ffff
+  inc a
+scrl_speed_out:
+  rts
+scrl_speed_mod:
+- cmp Frame.size
+  bcc +
+  sbc Frame.size
+  bra -
++ rts
 .endblock
 
 ; ---------------------------------------------------------------------------
@@ -1007,10 +1099,10 @@ next:
   cmp #GRAD_LINES
   bcs done
   inx
-  txa
-  and #SBG_MAP_ROWS-1
-  tax
-  jsr page
+  cpx sbg_mrows
+  bcc +
+  ldx #$0000                    ; after the last map row: the first one
++ jsr page
   cmp sbg_cur
   beq same
   sta sbg_cur
@@ -1050,10 +1142,12 @@ page:
   rts
 .endblock
 
-; the next scroll position; sbg_pending if the picture has moved
+; the next scroll position, wrapped around at the size of the picture (the
+; speeds are less than the size, see scrl_speed); sbg_pending if the picture
+; has moved
 ; DB = 0, any register sizes (the NMI's screensaver code leaves X 8-bit);
 ; keeps the sizes
-sbg_advance:
+sbg_advance .block
   php
   rep #$30
   .al
@@ -1061,17 +1155,38 @@ sbg_advance:
   lda sbg_x                     ; (moving right: the position goes down)
   sec
   sbc sbg_dx
+  ldx sbg_dx
+  bmi xup
+  bcs xdone
+  adc sbg_wrapx                 ; below 0 (carry clear: + the width)
+  bra xdone
+xup:
+  bcs +                         ; beyond 65535: beyond the width
+  cmp sbg_wrapx
+  bcc xdone
++ sbc sbg_wrapx                 ; (carry set; a width of 0 changes nothing)
+xdone:
   tay
   eor sbg_x
   sty sbg_x
-  tax
+  sta sbg_moved
   lda sbg_y
   clc
   adc sbg_dy
+  ldx sbg_dy
+  bmi ydown
+  bcs +
+  cmp sbg_wrapy
+  bcc ydone
++ sbc sbg_wrapy
+  bra ydone
+ydown:
+  bcs ydone
+  adc sbg_wrapy
+ydone:
   tay
   eor sbg_y
   sty sbg_y
-  stx sbg_moved
   ora sbg_moved
   and #$ff00
   beq +
@@ -1079,6 +1194,7 @@ sbg_advance:
 + plp
   .as
   rts
+.endblock
 
 ; fill sbg_oam from the scroll position; sets sbg_ready
 ; called with JSL, A, X and Y 16-bit, DB = 0. Uses no direct page and neither
@@ -1180,8 +1296,10 @@ none:
   lda sbg_maprow
   clc
   adc #SBG_MAP_COLS*4
-  and #(SBG_MAP_ROWS*SBG_MAP_COLS*4-1) & ~(SBG_MAP_COLS*4-1)
-  sta sbg_maprow
+  cmp sbg_mapend
+  bcc +
+  lda #$0000                    ; after the last map row: the first one
++ sta sbg_maprow
   dec sbg_rows
   bne row
   bra done
