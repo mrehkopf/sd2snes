@@ -6,14 +6,45 @@ the `app` folder, where it can also be installed; `index.html` only forwards the
 and the fragment), so the folder's own address keeps working.
 
 The preview stays in the middle, the tools sit on the left and their settings on the right. On
-narrow screens the tool strip scrolls sideways and the settings go below the preview. The moon
+narrow screens the tool strip scrolls sideways (its edges fade where more tools are, and the chosen
+tool scrolls into view) and the settings go below the preview. On touch screens (`pointer: coarse`)
+the targets grow (undo and redo, swatches, list buttons, checkboxes; the enlarged bar's lines to 24
+pixels), and while Logo, Sprites or Background is open a drag on the preview moves the picture
+instead of scrolling the page (`touch-action`, by `body[data-tool]`); with the other tools a swipe
+over the preview scrolls. The
+preview's size is chosen in its header: Fit (the default, as large as the space allows, up to 1024 CSS
+pixels; the factor it comes to is shown) or 1×, 2×, 3×, where each half-pixel of the menu's
+512 × 448 picture is exactly that many pixels of the screen, so no pixel comes out wider than its
+neighbour (`sizePreview` in `app/app.js`; kept with the tab). The sizes are one row of buttons;
+a factor that doesn't fit the space is greyed out (left out on a phone), and Fit is used until it
+fits again. The moon
 button switches between light and dark, Tips shows help in each tool, and Help explains how to use
 a skin and lists the keyboard shortcuts.
+
+Type comes in five roles, as tokens in `workbench.css`: `--t-label` (12 px: labels, values, the
+status bar; nothing is smaller), `--t-body` (13 px: controls, notes, lists), `--t-section` (16 px:
+sections such as Background's Picture and Movement), `--t-brand` (17 px) and `--t-title` (22 px: the
+parts' headings, a step of 1.29 above the brand). Narrow layouts drop text (the
+brand's subtitle, the B on Compare) rather than shrink it.
 
 The browser keeps the work in progress, saved colors, the last tab, the light or dark choice, the
 files of the last documents and the offline copies under names starting with `sd2snes-skineditor`
 (the work as `sd2snes-skineditor-v2`), the same as earlier versions of the editor, so work in
-progress carries over.
+progress carries over. A skin left by New or Open with work that isn't kept (changes not saved, or
+pictures that no saved project holds: a `.skin` doesn't keep them, so a skin saved as a file still
+counts) goes into a list of its own, `sd2snes-skineditor-aside` (the newest first, at most
+`ASIDE_MAX` = 4; an older version kept one skin there, which is read as a list of one). Each entry
+is the same data as the work in progress, with its pictures as far as there is room: when the
+storage is full, the older skins give up their pictures first, then the oldest go (the note says
+which), and when the open work needs the room, the skins put aside give up their pictures, oldest
+first. A skin converted from an old menu or theme and not changed since isn't put aside
+(`doc.opened`: the bytes as converted). The status bar shows them (`#aside-chip`: the name, or
+"n skins put aside"); its button and a reload offer Bring back and Discard for each. Bring back
+works by Undo while nothing was done since, otherwise as a document of its own, which puts the open
+one aside if it holds work. Undo or Redo into a skin put aside opens it again and takes it off the
+list, and the skin left that way is put aside in turn. Without room for it at all, New and Open say
+so and offer Undo. New names its skin `my.skin`, or `my-2.skin` and on, so it doesn't share a name
+with a skin put aside.
 
 | File | Contents |
 | --- | --- |
@@ -23,10 +54,10 @@ progress carries over.
 | `app/app.css` | Base control styles |
 | `editor.js` | Editor state, controls, undo, and making the skin and project files |
 | `colorpicker.js` | The color picker (SNES steps of 0-31, saved colors, eyedropper on the preview) |
-| `gradientstrip.js` | The gradient's color stops on a strip beside the preview |
+| `gradientstrip.js` | The gradient's color stops on a strip beside the preview (and the bracket over the selection bar's lines) |
 | `skinlib.js` | Reads skins, applies them as the menu does (`walk_skin` in `snes/skin.asm`, and the scrolling background's `sbg_compute`, `sbg_upload` and `sbg_advance`) and converts between the editor's settings and chunks |
 | `spritelib.js` | The sprites (`OAMT`) and the scrolling background (`SCRL`): reads and writes them, makes sprites and background blocks of pictures (palettes 4-7, tiles shared where blocks are equal or flipped), counts the sprite tiles per line |
-| `preview.js` | Draws the menu screen with a skin: the PPU setup of the menu, line by line with its HDMA tables |
+| `preview.js` | Draws the menu screen with a skin: the PPU setup of the menu, line by line with its HDMA tables; lists the sprite slivers of a line as the PPU fetches them (`slivers`, for the budget readout; not part of drawing) |
 | `../skinconv.js` | Converts an old menu ROM (64 KB, themed or not) or a theme file of ludufre's fork (`.thm`) into a skin, as the firmware does (`src/skinconv.c`); the editor opens such files with it |
 | `defaultskin.js` | The built-in skin (generated) |
 | `screens.js` | The menu screens of the preview (generated) |
@@ -38,29 +69,65 @@ progress carries over.
 `editor.js` finds the page's elements by their IDs (a missing one stops it; the few optional ones
 are looked up with `opt()`). It also keeps the undo steps (in memory: a reload starts without them): a step is taken when nothing has
 changed for a moment, no pointer is down and the color picker is closed, and before each click or
-changed control, so a drag or a color picked is one step. New and Open are steps too.
+changed control, so a drag or a color picked is one step. New and Open are steps too (see the
+slot for a skin put aside, above).
 
 Where the browser can write files (Chrome, Edge), Open keeps the file and Save writes the skin back
 to it; Save as, or a changed file name, asks where. It keeps the file of the last
 documents in IndexedDB, so Save still writes to it after a restart (the browser may ask for
 permission again), and the installed app opens `.skin` and `.skinproj` files given to it
-(`file_handlers` in `manifest.json`). Elsewhere, Open reads a file and Save downloads it.
+(`file_handlers` in `manifest.json`). Elsewhere, Open reads a file and Save downloads it. Save
+skin is off while the skin is still the built-in one: the file would be empty, and the menu takes
+a skin only if it starts with a chunk.
+A picture chosen with Open (PNG, JPEG, GIF or WebP, told by its first bytes) isn't a skin: a note
+asks whether to use it as the logo, as sprites or as the background.
+Pictures can also be dropped: on the preview's logo area for the logo, in the middle for sprites,
+at the bottom (the lowest 30%) as a full screen, or on a part's picture button; any other file
+dropped on the page is opened as Open opens it. A full screen is the logo picture fitted to the
+whole screen (from its top; a picture no bigger than the screen at 100%), with the part below the
+logo frame as sprites that follow the logo ("Use overflow as sprites"); the picture question of
+Open and paste offers it too. The Logo part's placement view shows the whole screen (256 × 224),
+the logo frame outlined at its top. Ctrl+V
+pastes a picture into the part that shows (elsewhere the same note asks where it goes). While the
+skin is untouched (the built-in one, nothing changed), a hint over the preview's logo area asks for
+a picture ("Drop a picture here, or Choose a logo picture…"; on a phone the button alone); hidden
+for good with its ✕ (`hint` in the UI settings).
 
 A skin file has only what the menu needs, so the pictures its logo, sprites and background were
-made of are gone when it is opened again. Save project writes a project file (`<name>.skinproj`)
+made of are gone when it is opened again. The note on opening such a skin says so, and the Logo
+and Background parts say which logo or background they show and that choosing its picture again
+puts it back where it was (the `EDIT` chunk keeps the placement). Save project writes a project file (`<name>.skinproj`)
 to go on with the work later: the same data the browser keeps of the work (`workData` in
 `editor.js`), as JSON, with the opened skin, every change and every picture, however large, and
 `format` (`sd2snes-skin-editor-project`) and `version` (1) first. Open takes it like a skin and
 makes it a new document with the skin's name; Save project then writes to that file again (where
 the browser can write files; elsewhere it downloads it). The project isn't a skin: the menu lists
 only `.skin`, `.bin` and `.thm` files as skins, so it doesn't belong on the SD card. Pictures come
-only from the file (`data:image/` URLs); the unsaved mark is about the skin file, not the project.
+only from the file (`data:image/` URLs); the unsaved mark is about the skin file. The project has
+its own: a dot on Save project while the skin differs from the one the project was saved or opened
+with (`projectStale`), or while the skin's pictures aren't in a saved project at all
+(`picturesUnsaved`), and saving the skin then offers to save the project too (and repeats a
+hardware limit that is still reached). Save project sits beside Save skin, at the right end of the
+toolbar.
+
+The status bar starts with the state of the skin: a hollow dot and "Ready" (or "Built-in skin:
+nothing to save yet", while Save is off), a filled one and "Unsaved changes"; the size shows "close
+to the limit" from 90% of 64 KB, and saving a skin of 64 KB or more says that the menu ignores it.
+The notes in the status bar say what the editor did (opened, converted, saved, started a new skin)
+and what to check. A note that isn't a warning leaves the status bar after a few seconds; the
+panel the button opens keeps it, and the last six before it under "Earlier" (without their
+buttons, which were for that moment). Warnings open the panel: a picture too large for the browser
+storage (after a reload, what was made of it can't be moved or changed; a project keeps it), and
+the editor open in a second window (both keep their work under the same name, so a reload shows
+the one changed last).
 
 The app also works from a local folder, but it can be installed only from a web server with
 HTTPS (or from `localhost`): in Chrome and Edge with the app's Install button (or the browser's
 install icon in the address bar), in Safari with File → Add to Dock. Installed, it runs in its own
 window and works without network: `sw.js` asks the server first, so a changed file shows at once,
-and answers from its copies when there is no answer. Its scope is the `app` folder.
+and answers from its copies when there is no answer. Its scope is the `app` folder. It keeps
+every answer it passes on; only on the first visit, before it controls the page, does `app.js`
+put the page's files into its cache (`fillCache`).
 
 Sprites and the scrolling background come from pictures. A sprite picture is covered with sprites
 of 16x16 and 32x32 pixels: of several ways (bands of 16 lines with sprites from the first column
@@ -107,13 +174,91 @@ editor's settings name them; the built-in paint drips are one group). The list s
 from the start, and a group can be moved, put in front or behind, or removed. The limits
 are shown as the editor works: 24 sprites with a background, 96 without, 448 tiles (960 with sprite
 pages), and the sprite tiles of every line (34 at most; the background counted at its fullest over
-all scroll positions). The preview animates the background as the menu moves it.
+all scroll positions). A picture that lost sprites to a limit shows "n of m" in the list. What is
+left out shows wherever the change was made: when a change leaves more sprites, background blocks,
+colors or lines where sprites lose parts out than before (a background takes room from the sprites, a picture the tiles), a notice at
+the top of the panel says so, with Undo (only while it would take back just that change) and the
+details; the status bar keeps a short form of it, and the tool's icon in the rail a mark, until it
+is fixed. A new logo takes the built-in paint drips with it (they belong to the built-in logo);
+"Restore paint drips" puts them back, behind the other sprites, without touching them. Remove logo
+and Remove background (in the part's foot, beside Reset) say what went with them in the same notice,
+with Undo; such a notice goes away with the next change (a loss notice stays until it is fixed). The preview
+animates the background as the menu moves it.
+
+Beside the preview, line for line with it, a strip follows the open part. Most parts show the
+gradient with its stops; on Selection bar it also brackets the bar's lines. A click on it from
+another part only brings up Gradient (`armed` in `gradientstrip.js`), so it doesn't add a stop by
+accident; Add stop (or Insert on the strip) adds one halfway to the next stop below the selected
+one, or in the widest gap. On Sprites and Background
+it shows the sprite tiles of every line instead (`drawLineStrip`): the background's grey, the
+sprites' blue, the part over the 34 the SNES draws in red, a mark at 34, counted at the
+background's fullest. Pointing at a line (or moving along it with the arrow keys) marks it in the
+preview, with every 8-pixel sliver that costs a tile on it, the dropped ones red, and says what the
+line holds ("Line 130: 40 tiles, 6 dropped"); the slivers come from `SkinPreview.slivers`, the
+same rules as the drawing (range over at 32 sprites, time over at 34 slivers, fetched from the
+highest sprite down, so the skin's own sprites lose theirs before the background). On Background
+the handle on the strip sets the background's first line. The marks are on a layer of their own
+over the preview (`#pv-marks`), so the eyedropper and the clicks read the screen alone.
+
+The selection bar is edited in the Selection part, enlarged (`drawBarView`): every line 12 pixels
+high, three lines above and below it dimmed, the start of the bar (about 100 pixels from its color
+window's left edge), copied from the preview (which shows the same look) with the lines exact and
+the columns resampled to the width. Its labels are the options of a
+listbox: click a line, Shift-click or drag for a range, Ctrl-click to add or remove one; with it
+focused, the arrow keys move the selection (Shift extends it) and Ctrl+A selects all. Pointing at a
+line marks it in the preview. The bar's two looks are one switch: the look shown is the one
+edited, whether it is changed in the Selection bar part, with the preview's Editing look box, or by
+choosing a screen of the preview (each shows its own look first).
+
+A click on the selection bar in the preview opens the Selection bar part on that line; a click on a
+letter opens Text colors with its palette's row marked (`SkinPreview.textLayers`: the text layers
+the preview draws, BG1 palette 16p + k, BG2 4p + k). The Gradient part lists its stops (each with
+its color, to change at once, its line and its curve) and selects the first when it opens.
+
+Everything can be done without a mouse. The settings come right after the tool rail in the page
+(`app/index.html`; the grid places them right of the preview, and on a phone `order` keeps them
+below it), so Tab goes from a tool to its settings. Compare also holds with Space or Enter
+(`aria-pressed`), Undo and Redo are said to screen readers, and the bar's line labels name their
+operation on hover. Under `prefers-reduced-motion` the scrolling background starts paused. The color picker takes the focus when it opens (the hex
+field), keeps Tab inside it and gives the focus back to its swatch when it closes; its square and
+hue bar take the arrow keys (Shift: bigger steps). The logo, the sprites and the background have
+Position fields (X, Y), and with the preview focused the arrow keys move what the open part places
+(the logo, the selected sprites, the background; Shift: 8 pixels). In the sprite list, Up and Down
+move between the pictures and Enter or Space selects one. Notes are read out by screen readers
+(`#notes-live`, warnings through `#notes-alert`); a note can carry a detail in small print (`detail`:
+the chunk ID and offset of a part the menu skips), and swatches say what they color ("Palette 0
+(Text) fill: #ffffff").
 
 Text palette 4 isn't in the text colors: its BG2 colors are those of palette 1 on BG1, and its BG1
-colors are the B and Y buttons', so it can't be set on its own (the menu doesn't use it).
+colors are the B and Y buttons', so it can't be set on its own (the menu doesn't use it). The rows
+are named by what the menu prints in them (`PALETTES` in `editor.js`, from `snes/`): 3 window
+borders (its main use), 5 error messages (not shown by the menu yet), 7 warnings
+and the text cursor; `snes/skin-format.md` lists the same.
 
-The Palette part shows all 256 colors of the skin; pointing at one tells what it is for (text,
-buttons, the logo, sprites).
+The info lists of Sprites and Background start with plain counts (sprites, tiles of 8 × 8 pixels,
+colors left, blocks of 32 × 32); how the hardware does it (sprite palettes, sprite pages, rows never
+on the screen) is folded into "Hardware details" (`more` in `statList`), which stays open once
+opened. The dithering lists offer None and then the methods in two groups, Smooth (error diffusion)
+and Pattern (ordered, blue noise), each named after its method. In the selection bar, the color
+math works "on" text, the gradient (the backdrop) and sprites.
+
+The Palette part shows all 256 colors of the skin; pointing at one (or moving there with the
+arrow keys; the canvas takes the focus, `#pal-info` is read out) tells what it is for (text,
+buttons, the logo, sprites). A click, Enter or Space edits it where that is done: a text color opens
+its swatch in Text colors, color 0 goes to Gradient, any other opens the picker here. A color the
+logo or a sprite picture made comes back when that picture is worked out again, which the note says.
+
+The tools are grouped in the rail (Colors, Pictures, Inspect; not on a phone), and the first visit
+opens Logo, as the preview's hint asks for a picture. Background has the sections Picture and
+Movement. Questions (a picture opened as a skin, skins put aside after a reload) appear in the
+notice at the top of the panel, not in the status bar; an answer closes them. Sprites and
+Background show the strip's colors in a legend that stays in view. Between 821 and 1180 pixels the
+rail shows the tool names under their icons. The light theme's accent is a dark lime (#476300), of
+the same family as the icon's greens and the dark theme's #a9cd16. Switching the theme back to the
+system's own theme follows the system again (`workbench.js`). Auto in Text colors remembers the
+outline and shadow set by hand and puts them back when it goes off. The selection bar starts with
+all its lines selected, and beside its color shows the color it makes over the gradient
+(`barResult`, the preview's color math); its selected lines are marked at the left edge.
 
 The editor writes its own settings into the skin as an `EDIT` chunk, which the menu skips
 (`snes/skin-format.md`): the gradient's stops and curves, how the text outline and shade follow the

@@ -126,6 +126,17 @@ var ColorPicker = (function () {
     hueCanvas = el('canvas', 'cp-hue');
     hueCanvas.width = HUE_W;
     hueCanvas.height = SV;
+    // (also by keyboard: arrows, Shift for bigger steps)
+    svCanvas.tabIndex = 0;
+    svCanvas.setAttribute('role', 'slider');
+    svCanvas.setAttribute('aria-label', 'Saturation (left, right) and brightness (up, down)');
+    svCanvas.setAttribute('aria-valuemin', '0');
+    svCanvas.setAttribute('aria-valuemax', '100');
+    hueCanvas.tabIndex = 0;
+    hueCanvas.setAttribute('role', 'slider');
+    hueCanvas.setAttribute('aria-label', 'Hue');
+    hueCanvas.setAttribute('aria-valuemin', '0');
+    hueCanvas.setAttribute('aria-valuemax', '359');
     top.appendChild(svCanvas);
     top.appendChild(hueCanvas);
     var side = el('div', 'cp-side');
@@ -144,10 +155,12 @@ var ColorPicker = (function () {
       s.type = 'range';
       s.min = 0;
       s.max = 31;
+      s.setAttribute('aria-label', ['Red', 'Green', 'Blue'][i] + ' (0-31)');
       var n = el('input');
       n.type = 'number';
       n.min = 0;
       n.max = 31;
+      n.setAttribute('aria-label', ['Red', 'Green', 'Blue'][i] + ' value (0-31)');
       s.addEventListener('input', function () { setChannel(i, +s.value); });
       n.addEventListener('input', function () { setChannel(i, Math.max(0, Math.min(31, Math.round(+n.value || 0)))); });
       row.appendChild(s);
@@ -160,6 +173,7 @@ var ColorPicker = (function () {
     hexInput.type = 'text';
     hexInput.spellcheck = false;
     hexInput.title = '#rrggbb (rounded to the 32 steps per component of the SNES)';
+    hexInput.setAttribute('aria-label', 'Color as #rrggbb');
     hexInput.addEventListener('input', function () { applyHex(false); });
     hexInput.addEventListener('change', function () { applyHex(true); });
     side.appendChild(hexInput);
@@ -217,6 +231,45 @@ var ColorPicker = (function () {
       hsv[0] = Math.max(0, Math.min(359.999, y / SV * 360));
       set(fromHsv(), true);
     });
+    svCanvas.addEventListener('keydown', function (e) {
+      var d = e.shiftKey ? 0.1 : 0.02;
+      var ds = e.key === 'ArrowRight' ? d : e.key === 'ArrowLeft' ? -d : 0;
+      var dv = e.key === 'ArrowUp' ? d : e.key === 'ArrowDown' ? -d : 0;
+      if (ds || dv) {
+        e.preventDefault();
+        hsv[1] = Math.max(0, Math.min(1, hsv[1] + ds));
+        hsv[2] = Math.max(0, Math.min(1, hsv[2] + dv));
+        set(fromHsv(), true);
+      }
+    });
+    hueCanvas.addEventListener('keydown', function (e) {
+      var d = (e.shiftKey ? 15 : 2) * (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0);
+      if (d) {
+        e.preventDefault();
+        hsv[0] = (hsv[0] + d + 360) % 360;
+        set(fromHsv(), true);
+      }
+    });
+    // Tab stays inside the picker while it is open
+    panel.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab') {
+        return;
+      }
+      var f = Array.prototype.filter.call(panel.querySelectorAll('button, input, canvas[tabindex], [tabindex="0"]'), function (x) {
+        return !x.disabled && x.offsetParent !== null;
+      });
+      if (!f.length) {
+        return;
+      }
+      var i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) {
+        e.preventDefault();
+        f[f.length - 1].focus();
+      } else if (!e.shiftKey && i === f.length - 1) {
+        e.preventDefault();
+        f[0].focus();
+      }
+    });
     document.addEventListener('pointerdown', function (e) {
       if (panel.hidden || panel.contains(e.target) || (opts && opts.anchor && opts.anchor.contains(e.target))) {
         return;
@@ -233,14 +286,18 @@ var ColorPicker = (function () {
       if (e.key === 'Escape') {
         set(start, false);
         close(true);
-      } else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') {
-        close(true);
+      } else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && panel.contains(e.target)) {
+        e.preventDefault();     // (the focus goes back to the swatch: the same Enter mustn't open it again)
+        close(true);            // (only an Enter in the picker: the one that opened it doesn't count)
       }
     });
   }
 
   function drag(canvas, fn) {
     canvas.addEventListener('pointerdown', function (e) {
+      // (the focus first: the hex field shows the new color only while it
+      // isn't being typed in)
+      canvas.focus({ preventScroll: true });
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* not a real pointer */ }
       var r = canvas.getBoundingClientRect();
       var move = function (ev) {
@@ -298,6 +355,9 @@ var ColorPicker = (function () {
     }
     newSwatch.style.background = css(color);
     oldSwatch.style.background = css(start);
+    svCanvas.setAttribute('aria-valuenow', String(Math.round(hsv[1] * 100)));
+    svCanvas.setAttribute('aria-valuetext', 'Saturation ' + Math.round(hsv[1] * 100) + '%, brightness ' + Math.round(hsv[2] * 100) + '%');
+    hueCanvas.setAttribute('aria-valuenow', String(Math.round(hsv[0])));
     drawSv();
     drawHue();
   }
@@ -404,11 +464,14 @@ var ColorPicker = (function () {
     }
     opts = options || {};
     opts.anchor = anchor;
+    opts.returnTo = document.activeElement && document.activeElement !== document.body ? document.activeElement : anchor;
     start = color = c & 0x7fff;
     hsvFromColor(color, false);
     shelves();
     show();
     place(anchor);
+    hexInput.focus();             // (keyboard: the color can be typed at once; Tab reaches the rest)
+    hexInput.select();
   }
 
   function close(commit) {
@@ -418,6 +481,7 @@ var ColorPicker = (function () {
     if (document.activeElement === hexInput) {
       applyHex(true);           // what was typed counts, also without Enter
     }
+    var inside = panel.contains(document.activeElement) || document.activeElement === document.body;
     panel.hidden = true;
     dropping = false;
     dropperBtn.classList.remove('on');
@@ -431,6 +495,11 @@ var ColorPicker = (function () {
     }
     if (o && o.onDone) {
       o.onDone(color);
+    }
+    // back to the swatch that opened it (unless the click that closed it
+    // went somewhere else)
+    if (inside && o && o.returnTo && document.contains(o.returnTo)) {
+      o.returnTo.focus({ preventScroll: true });
     }
   }
 

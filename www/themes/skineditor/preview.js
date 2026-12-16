@@ -447,6 +447,11 @@
     function drawLine(y) {
       bgLine(ppu, vram, regs.bg1map, regs.bg1chr, 0, y, bg1, bg1p);
       bgLine(ppu, vram, regs.bg2map, regs.bg2chr, 1, y, bg2, bg2p);
+      if (o.probe) {                                // (textLayers: the BGs of every line)
+        o.probe.bg1.set(bg1, y * W);
+        o.probe.bg2.set(bg2, y * W);
+        o.probe.mode[y] = ppu.mode;
+      }
       objLine(spr.oam, vram, OBSEL_PAGE0 | ((spr.pages[y] & 3) << 3), y, obj, objp);
       var subtract = (ppu.cgadsub & 0x80) !== 0, half = (ppu.cgadsub & 0x40) !== 0;
       var leftMath = false;                         // the main pixel to the left
@@ -467,7 +472,69 @@
     return { width: W, height: LINES, rgba: rgba };
   }
 
-  var api = { render: render };
+  // The sprite slivers of line y as the PPU fetches them, by objLine's rules
+  // but without drawing: [{ x (screen X of the sliver), sprite (OAM index),
+  // shown }], shown false where range or time over leaves it out. For the
+  // editor's line readout; the image comes from render alone.
+  function slivers(m, y, scroll) {
+    var spr = lib().sbgFrame(m, scroll || { x: 0, y: 0 });
+    var oam = spr.oam, inRange = [], out = [];
+    for (var i = 0; i < 128; i++) {
+      var hi = (oam[512 + (i >> 2)] >> ((i & 3) * 2)) & 3;
+      var size = hi & 2 ? OBJ_LARGE : OBJ_SMALL;
+      var x = oam[i * 4] | ((hi & 1) << 8);
+      x = x >= 256 ? x - 512 : x;
+      if (((y - oam[i * 4 + 1]) & 0xff) >= size || (x === -256 ? 0 : x) <= -size) {
+        continue;
+      }
+      var e = { i: i, x: x === -256 ? 0 : x, size: size };
+      if (inRange.length === 32) {
+        add(e, false);                              // range over: none of it
+      } else {
+        inRange.push(e);
+      }
+    }
+    var n = 0;
+    for (var j = inRange.length - 1; j >= 0; j--) {
+      n = add(inRange[j], true, n);
+    }
+    function add(e, fetch, k0) {
+      var k = k0 || 0;
+      for (var s = 0; s < e.size >> 3; s++) {
+        var sx = e.x + 8 * s;
+        if (sx > -8 && sx < 256) {
+          out.push({ x: sx, sprite: e.i, shown: fetch && k < 34 });
+          k++;
+        }
+      }
+      return k;
+    }
+    return out;
+  }
+
+  // The text layers of a screen as render draws them: for every line, the
+  // color index of BG1 and BG2 at each of the W half-pixel columns, and the
+  // BG mode. Text is BG1 (4bpp, palette p: 16p + k) and BG2 (2bpp, palette p:
+  // 4p + k) in mode 5; the same palette number on both. For the editor's
+  // clicks on text; the image comes from render alone.
+  function textLayers(screen, m, options) {
+    var probe = { bg1: new Uint8Array(W * LINES), bg2: new Uint8Array(W * LINES), mode: new Uint8Array(LINES) };
+    var o = {};
+    Object.keys(options || {}).forEach(function (k) { o[k] = options[k]; });
+    o.probe = probe;
+    render(screen, m, o);
+    return probe;
+  }
+  // the text palette at half-pixel column hx of line y, or -1 (no text there)
+  function textPaletteAt(layers, hx, y) {
+    if (y < 0 || y >= LINES || hx < 0 || hx >= W || layers.mode[y] !== 5) {
+      return -1;
+    }
+    var i1 = layers.bg1[y * W + hx], i2 = layers.bg2[y * W + hx];
+    return i1 ? i1 >> 4 : i2 ? i2 >> 2 : -1;
+  }
+
+  var api = { render: render, slivers: slivers, textLayers: textLayers, textPaletteAt: textPaletteAt };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   } else {

@@ -113,8 +113,10 @@ colors out of the ranges the menu reads for text.
 | everything else | Free for the logo |
 
 Text palettes used by the menu: 0 normal text, 1 directories and values, 2 SPC files and labels,
-6 greyed-out windows (behind the active one). The text colors are 1 (fill), 2 (outline) and 3
-(shade).
+3 window borders and the column headings of the cheat editor, 6 greyed-out windows (behind the active one), 7 the
+cheat editor's warnings and its text cursor. Palette 5 is meant for error messages (a critical
+error's window border), which the menu doesn't show yet. The text colors are 1 (fill), 2 (outline)
+and 3 (shade).
 
 Because BG2 palette *p* (colors 4*p* … 4*p* + 3) overlaps BG1 palettes 0 and 1, the BG1 text
 colors 16*p* + 1 … 16*p* + 3 for *p* = 0 and 1 lie inside the BG2 text palettes. As a result, text

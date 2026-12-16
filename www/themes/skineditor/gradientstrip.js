@@ -12,10 +12,15 @@
  * changed(final): after a change (final: not in the middle of a drag)
  * selected(i): stop i was selected (-1: none)
  * pick(i):    stop i was double-clicked (open its color)
+ * mark():     optional: { from, to, color }, lines to bracket at the strip's
+ *             left edge (the selection bar's), or null
+ * armed():    optional: false while a click should only bring up the
+ *             gradient's tool (the page does that), not add or select a stop
  *
  * Click the strip: a new stop there. Drag a stop: move it; with Shift: all
  * stops. Drag a stop away to the side, or press Delete: remove it. Up/Down
- * move the selected stop by a line (Shift: all; Page Up/Down: 8 lines).
+ * move the selected stop by a line (Shift: all; Page Up/Down: 8 lines);
+ * Insert adds a stop (add()).
  */
 function GradientStrip(canvas, o) {
   'use strict';
@@ -55,6 +60,17 @@ function GradientStrip(canvas, o) {
     for (var y = 0; y < LINES; y++) {
       ctx.fillStyle = css(colors[y]);
       ctx.fillRect(0, y * h, BAND, h + 0.5);
+    }
+    var mk = o.mark && o.mark();
+    if (mk) {
+      // a bracket over the band: a bar down its left edge with short ends
+      var top = Math.max(0, mk.from) * h, bot = Math.min(LINES, mk.to + 1) * h;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, top - 1, 9, bot - top + 2);
+      ctx.fillStyle = mk.color;
+      ctx.fillRect(1, top, 3, bot - top);
+      ctx.fillRect(1, top, 7, 1.5);
+      ctx.fillRect(1, bot - 1.5, 7, 1.5);
     }
     var stops = o.stops();
     if (!stops) {
@@ -147,6 +163,19 @@ function GradientStrip(canvas, o) {
     return stops.indexOf(s);
   }
 
+  // a new stop at a line, with the color the line has and the curve of the
+  // stop above it: its index
+  function addAt(line) {
+    var stops = o.edit();
+    var above = null;
+    stops.forEach(function (x) { if (x.line <= line) { above = x; } });
+    var s = { line: line, color: o.colors()[line], curve: above ? above.curve : 'linear' };
+    stops.push(s);
+    var i = sortStops(stops, s);
+    o.changed(true);
+    return i;
+  }
+
   function pos(e) {
     var r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -154,7 +183,7 @@ function GradientStrip(canvas, o) {
 
   canvas.addEventListener('pointerdown', function (e) {
     var shown = o.stops();
-    if (!shown || e.button > 0) {
+    if (!shown || e.button > 0 || o.armed && !o.armed()) {
       return;
     }
     var p = pos(e);
@@ -163,17 +192,8 @@ function GradientStrip(canvas, o) {
       i = atLine(lineAt(p.y));    // the band, on a line with a stop: that stop
     }
     if (i < 0) {
-      // a new stop at the line clicked, with the color the line has, and
-      // the curve of the stop above it
-      var stops = o.edit();
-      var line = lineAt(p.y);
-      var above = null;
-      stops.forEach(function (x) { if (x.line <= line) { above = x; } });
-      var s = { line: line, color: o.colors()[line], curve: above ? above.curve : 'linear' };
-      stops.push(s);
-      i = sortStops(stops, s);
-      o.changed(true);
-      shown = stops;
+      i = addAt(lineAt(p.y));
+      shown = o.stops();
     }
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* not a real pointer */ }
     canvas.focus();
@@ -238,6 +258,11 @@ function GradientStrip(canvas, o) {
     }
   });
   canvas.addEventListener('keydown', function (e) {
+    if (o.stops() && (e.key === 'Insert' || e.key === '+')) {
+      e.preventDefault();
+      self.add();
+      return;
+    }
     if (!o.stops() || self.selected < 0) {
       return;
     }
@@ -254,6 +279,34 @@ function GradientStrip(canvas, o) {
       self.remove(self.selected);
     }
   });
+
+  // a new stop where it helps most: halfway to the next stop below the one
+  // selected, or else in the middle of the widest gap (the screen's edges
+  // count). Selects it; false if every line has a stop.
+  this.add = function () {
+    var stops = o.stops();
+    if (!stops) {
+      return false;
+    }
+    var lines = stops.map(function (x) { return x.line; });
+    var bounds = [-1].concat(lines, [LINES]);
+    var best = null;
+    for (var k = 0; k < bounds.length - 1; k++) {
+      var gap = bounds[k + 1] - bounds[k];
+      var mine = self.selected >= 0 && bounds[k] === lines[self.selected];
+      if (gap > 1 && (mine || !best || !best.mine && gap > best.gap)) {
+        best = { gap: gap, mine: mine, line: bounds[k] + Math.floor(gap / 2) };
+        if (mine) {
+          break;
+        }
+      }
+    }
+    if (!best) {
+      return false;
+    }
+    select(addAt(best.line));
+    return true;
+  };
 
   // move all stops by dy lines, as far as they fit
   this.moveAll = function (dy) {
@@ -280,7 +333,7 @@ function GradientStrip(canvas, o) {
     var stops = o.edit();
     if (stops.length > 1) {
       stops.splice(i, 1);
-      select(-1);
+      select(Math.min(i, stops.length - 1));    // (the next one, so Delete and the arrows go on working)
       o.changed(true);
     }
   };

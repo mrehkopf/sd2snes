@@ -892,7 +892,8 @@
   //      tiles: [{ d, bytes }], colors: [{ index, color }], exact,
   //      blocks (different background blocks), dropped (map entries of
   //      background blocks left out: no room for their tiles),
-  //      droppedSprites, cutSprites (sprites over maxSprites), notes }
+  //      droppedSprites, cutSprites (sprites over maxSprites), need (the
+  //      sprites each picture needs, before any are left out), notes }
   function convert(o) {
     var notes = [];
     // what a sprite is worth in tiles: the tiles left per sprite left
@@ -936,6 +937,8 @@
         cells = fewer;
       }
     }
+    var need = (o.pics || []).map(function () { return 0; });      // sprites each picture needs
+    cells.forEach(function (c) { need[c.pic]++; });
     var cutSprites = Math.max(0, cells.length - o.maxSprites);
     if (cutSprites) {
       notes.push({ warn: true, text: 'The pictures need ' + cells.length + ' sprites, but only ' + o.maxSprites +
@@ -1378,7 +1381,7 @@
     }
     return { sprites: sprites, map: map, pages: plan.pages, tiles: tiles, colors: colors, exact: q.exact, notes: notes,
              noColors: !!q.none, blocks: Object.keys(blocks).length, dropped: dropped, droppedSprites: droppedSprites,
-             cutSprites: cutSprites, hidden: hidden, usedPages: Object.keys(usedPages).map(Number).sort(),
+             cutSprites: cutSprites, need: need, hidden: hidden, usedPages: Object.keys(usedPages).map(Number).sort(),
              blocksPlaced: shapes.filter(function (x, k) { return !x.sprite && plan.at[k]; }).length,
              linePages: plan.linePages || null };
   }

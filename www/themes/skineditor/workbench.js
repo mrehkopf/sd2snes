@@ -10,11 +10,28 @@
     document.querySelector('meta[name="theme-color"]').content = value === 'dark' ? '#272727' : '#fcfcfc';
   }
   theme(document.documentElement.dataset.theme || 'light');
+  var system = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
   appearance.addEventListener('click', function () {
     var value = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     theme(value);
-    try { localStorage.setItem(themeKey, value); } catch (e) { /* preference is optional */ }
+    // (switching to the system's own theme follows the system again, also when it changes)
+    try {
+      if (system && (system.matches ? 'dark' : 'light') === value) {
+        localStorage.removeItem(themeKey);
+      } else {
+        localStorage.setItem(themeKey, value);
+      }
+    } catch (e) { /* preference is optional */ }
   });
+  if (system && system.addEventListener) {
+    system.addEventListener('change', function () {
+      var kept = null;
+      try { kept = localStorage.getItem(themeKey); } catch (e) { /* none */ }
+      if (!kept) {
+        theme(system.matches ? 'dark' : 'light');
+      }
+    });
+  }
 
   var guide = document.getElementById('guide');
   document.querySelectorAll('[data-open-guide]').forEach(function (button) {
