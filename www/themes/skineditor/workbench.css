@@ -104,6 +104,7 @@ code { color: var(--fg); font-family: ui-monospace, "SFMono-Regular", Consolas, 
 /* the strip's colors, where it counts the sprite tiles of each line */
 .strip-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: var(--t-label); color: var(--muted); }
 .strip-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.strip-legend > :first-child { flex-basis: 100%; }              /* the keys start on the next line */
 .strip-legend i { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 2px; }
 
 .strip-legend .k-bg { background: #9a9a9a; }                    /* (MARK in editor.js) */
