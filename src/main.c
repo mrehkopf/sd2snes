@@ -531,6 +531,7 @@ int main(void) {
 
     cmd=0;
     int loop_ticks = getticks();
+    tick_t reliable_ticks = getticks();
     uint8_t usb_cmd = 0;
 // uint8_t snes_res;
     while(fpga_test() == FPGA_TEST_TOKEN) {
@@ -540,7 +541,13 @@ int main(void) {
       if (usb_cmd == SNES_CMD_GAMELOOP) usb_cmd = 0;
 
 //        sleep_ms(250);
-      sram_reliable();
+      // sram_reliable() only drives the ready LED here (snes_main_loop checks
+      // it again before saving) and takes about 3 ms, which held up every
+      // pass of this loop and with it every USB command: run it every 100 ms
+      if ((tick_t)(getticks() - reliable_ticks) >= MS_TO_TICKS(100)) {
+        reliable_ticks = getticks();
+        sram_reliable();
+      }
       
       // loop if we are in the middle of a reset
       if (usbint_server_reset()) continue;
@@ -565,7 +572,9 @@ int main(void) {
           if(!cmd) {
             loop_ticks = getticks();
  //           sram_reliable();
-            printf("%s ", get_cic_statename(get_cic_state()));
+            // debug output only: get_cic_state() busy-samples for about 10 ms and
+            // keeps usbint_handler() from running, which holds up USB commands
+            // printf("%s ", get_cic_statename(get_cic_state()));
             cmd=snes_main_loop();
             if (usb_cmd && !cmd) cmd = usb_cmd;
           }

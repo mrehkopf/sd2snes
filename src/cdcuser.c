@@ -313,10 +313,11 @@ void CDC_block_init(uint8_t *buffer, uint32_t send_size) {
 uint32_t CDC_block_send( uint8_t *buffer, uint32_t send_size )
 {
   DBG_USBHW printf("CDC_block_send(%p, %ld) cdc_bulkIN_occupied=%d\n", buffer, send_size, cdc_bulkIN_occupied);
+  // set up the transfer with the IRQ off: an IN interrupt in between would
+  // see the count still 0 and mark the endpoint free
+  USB_DisableIRQ();
   if ( !cdc_bulkIN_occupied ) {                 // The bulk IN endpoint is not busy
     CDC_block_init(buffer, send_size);
-
-    USB_DisableIRQ();
 
     // *interrupt
     while ( !Endpoint_IsINReady() ) {	/*-- Wait until ready --*/
@@ -328,6 +329,7 @@ uint32_t CDC_block_send( uint8_t *buffer, uint32_t send_size )
     USB_EnableIRQ();
     return 1;
   }
+  USB_EnableIRQ();
   return -1;
 }
 
@@ -451,9 +453,12 @@ void CDC_BulkOut_resume(void) {
 #ifdef USB_EP_OUT_KEEPS_UNREAD
   if (cdc_bulkOUT_deferred && !usbint_server_busy()) {
     USB_DisableIRQ();
+    unsigned dat = usbint_rx_dat();
     cdc_bulkOUT_deferred = 0;
     CDC_BulkOut();
-    USB_EnableIRQ();
+    // usbint_recv_flit turns the IRQ off when a command with a data phase
+    // comes in, until usbint_handler_cmd is ready for the data: leave it off
+    if (dat || !usbint_rx_dat()) USB_EnableIRQ();
   }
 #endif
 }

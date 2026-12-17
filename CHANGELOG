@@ -1,3 +1,17 @@
+Unreleased
+==========
+ * [Mk3] Faster MCU reads of SNES memory (such as USB GET): the SPI read
+         loops no longer straddle flash accelerator lines
+ * [All] USB: fix VGET and VPUT with fewer than 8 regions taking bytes 64-67
+         of the command buffer, past the 64-byte command, for a 9th region
+ * [All] USB: fix a race in CDC_block_send that could cut a sent block
+         short
+ * [Mk3] USB: a command that waited in the endpoint while another one was
+         handled now starts its data phase as one read at once does
+ * [All] Game loop: drop the CIC state debug print every 250 ms and run
+         the SRAM reliability check every 100 ms instead of on every pass;
+         both held up USB commands (about 10 ms and 3 ms)
+
 v1.12.0
 =======
  * [All] Skin support: Palette, Logo graphics, background sprites with optional
