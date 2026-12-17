@@ -78,8 +78,12 @@ read_pad1:        ; byetUDLRaxlriiii
     lda $421a
 +   ora pad1mem   ; combine buttons of both controllers
     sta pad1mem
-    ; count while a button with auto-repeat (pad1repmask) is held
-    and pad1repmask
+    ; count while a button with auto-repeat (pad1repmask) is held; any change
+    ; of the buttons held starts the count anew, as for a first press
+    cpx pad1mem
+    beq +
+    stz pad1delay
++   and pad1repmask
     bne read_pad1_count
     stz pad1delay
 read_pad1_cont1:
@@ -91,9 +95,11 @@ read_pad1_cont1:
     lda #$0011
     cmp pad1delay
     bne read_pad1_cont2
-    ; auto-repeat: the buttons held count as pressed again
+    ; auto-repeat: the buttons held that have auto-repeat count as pressed
+    ; again (a newly pressed button restarted the count, so none is lost)
     inc pad_repeat
     lda pad1mem
+    and pad1repmask
     sta pad1trig
     lda #$000e
     sta pad1delay
