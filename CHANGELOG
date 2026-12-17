@@ -6,7 +6,7 @@ v1.12.0
          - old menu ROMs (menu.bin / m3nu.bin)
          - ludufre sd2snes+ *.thm v1
          All of these can be loaded and applied directly from the menu now.
-         Skin editor for the new features still pending.
+         Skin editor: https://sd2snes.de/themes/skineditor/
  * [All] Included new demo skins: Night (default), NorthSky, Teal, Dusk. The classic look is
          still reachable via: Configuration -> Skin -> "Use the built-in skin"
          (or hold SELECT at power-on to skip the skin once).
