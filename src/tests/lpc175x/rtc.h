@@ -80,9 +80,6 @@ uint64_t get_bcdtime(void);
    DOW is calculated */
 void set_bcdtime(uint64_t btime);
 
-/* print the time to the console */
-void printtime(struct tm *time);
-
 void testbattery(void);
 
 /* convert date-time between S-RTC and packed BCD format */

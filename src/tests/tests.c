@@ -26,6 +26,11 @@
 
 extern FIL logfile;
 
+void printtime(struct tm *time) {
+  LOGPRINT("%04d-%02d-%02d %02d:%02d:%02d\n", time->tm_year, time->tm_mon,
+    time->tm_mday, time->tm_hour, time->tm_min, time->tm_sec);
+}
+
 int test_sd() {
   LOGPRINT("SD test... please insert card\n=============================\n");
   f_sync(&logfile);
@@ -145,6 +150,9 @@ int test_rtc() {
   enum teststates result;
   struct tm time;
   LOGPRINT("RTC Test\n========\n");
+  LOGPRINT("Current time:\n");
+  read_rtc(&time);
+  printtime(&time);
   LOGPRINT("setting clock to 2019-02-23 00:00:00\n");
   set_bcdtime(0x20190223000000LL);
   LOGPRINT("waiting 2 seconds\n");

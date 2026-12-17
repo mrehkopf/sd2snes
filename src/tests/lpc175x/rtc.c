@@ -111,13 +111,7 @@ void set_bcdtime(uint64_t btime) {
   time.tm_mon = ((btime >> 32) & 0xf) + ((btime >> 36) & 0xf) * 10;
   time.tm_year = ((btime >> 40) & 0xf) + ((btime >> 44) & 0xf) * 10
                + ((btime >> 48) & 0xf) * 100 + ((btime >> 52) & 0xf) * 1000;
-  printtime(&time);
   set_rtc(&time);
-}
-
-void printtime(struct tm *time) {
-  printf("%04d-%02d-%02d %02d:%02d:%02d\n", time->tm_year, time->tm_mon,
-    time->tm_mday, time->tm_hour, time->tm_min, time->tm_sec);
 }
 
 void bcdtime2srtctime(uint64_t bcdtime, uint8_t *srtctime) {
