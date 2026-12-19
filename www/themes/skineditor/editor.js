@@ -4761,7 +4761,7 @@
         why = 'a menu ROM (64 KB) of a version the editor doesn\'t know';
       } else {
         try {
-          skin = C.convert(bytes, v, conv, { font: font, info: info });
+          skin = C.convert(bytes, v, conv, { font: font, info: info, dropEmptySprites: true });
           what = 'an old menu ROM' + (String(v.name || '').trim() ? ', ' + String(v.name).trim() : '');
         } catch (e) {
           why = 'a menu ROM whose graphics aren\'t where its version keeps them, so it may be damaged (' + e.message + ')';
@@ -4786,6 +4786,12 @@
     state.doc.saved = null;             // not a skin file yet: save it as one
     var n = [{ text: 'Converted ' + name + ' (' + what + ') into a skin, the same way the menu does. ' +
                'Save it to keep it as a skin file.' }];
+    if (info.droppedSprites) {
+      n.push({ text: 'Left out its ' + info.droppedSprites + ' sprite' + (info.droppedSprites === 1 ? '' : 's') +
+               ' without pixels: the old menu still lists ' + (info.droppedSprites === 1 ? 'it' : 'them') +
+               ', but ' + (info.droppedSprites === 1 ? 'its graphics are' : 'their graphics are') + ' empty, so ' +
+               (info.droppedSprites === 1 ? 'it showed' : 'they showed') + ' nothing.' });
+    }
     var m = info.merged;
     conv.forEach(function (t) {
       if (!(m && /^Logo: .*merged/.test(t))) {

@@ -107,7 +107,9 @@ merged the colors that sit in the entries the new menu keeps for the buttons. Wh
 some, opening says so in a warning, and the Logo part offers "Make it from the original" next to
 the dithering, saying how many colors the original has and how many are free for it. A logo made
 from such a picture writes no logo settings into the `EDIT` chunk, so the saved skin opens the same
-way again.
+way again. Most themed menus kept the old menu's sprite table but emptied its tiles; the editor
+converts old menus with `dropEmptySprites`, so those sprites don't take up room in Sprites (the
+firmware keeps them, which shows the same).
 
 Save project writes a project file (`<name>.skinproj`)
 to go on with the work later: the same data the browser keeps of the work (`workData` in

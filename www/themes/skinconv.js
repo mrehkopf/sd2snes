@@ -23,6 +23,10 @@
  *          entries the new menu reserves (tiles: the LOGO payload format,
  *          cgram: 256 BGR555 colors); info.merged = {colors, free, worst}
  *          if some of its colors had to be merged (see convertLogoPalette).
+ *          {dropEmptySprites: true}: sprites whose tiles are all color 0
+ *          are left out (themed menus kept the sprite table and emptied
+ *          the tiles); info.droppedSprites counts them. Not what the
+ *          firmware does: its skin keeps them, which shows the same.
  *
  * Works in the browser (global SkinConv) and in node (module.exports).
  * The firmware converts menu ROMs and themes used as skins the same way
@@ -587,7 +591,7 @@
   // OAMT: the old 8x8 / 16x16 sprites, regrouped into 16x16 sprites (like
   // menutest/skin/spr16.py, which made the built-in skin's sprites).
   // Returns the chunk and the CGRAM colors the sprites show.
-  function convertSprites(rom, o, notes) {
+  function convertSprites(rom, o, notes, options) {
     var oamL = o.oam_data_l ? bytes(rom, o.oam_data_l, 4 * OAM_ENTRIES, 'oam_data_l')
                             : STOCK_OAM_L;
     var oamH = o.oam_data_h ? bytes(rom, o.oam_data_h, OAM_HIGH_BYTES, 'oam_data_h')
@@ -653,6 +657,18 @@
       }
       groups.push({ x: p.x, y: p.y, a: p.a, quad: quad });
     });
+    if (options && options.dropEmptySprites) {
+      var kept = groups.filter(function (g) {
+        return g.quad.some(function (t) {
+          return t !== null && t < LOGOSPR_TILES &&
+            bytes(rom, o.logospr + 32 * t, 32, 'logospr').some(function (v) { return v !== 0; });
+        });
+      });
+      if (options.info) {
+        options.info.droppedSprites = groups.length - kept.length;
+      }
+      groups = kept;
+    }
 
     // 3. sprite i uses the 2x2 tile block at row 2*(i div 8), column
     // 2*(i mod 8) of the tile data, which starts at sprite tile 64
@@ -864,7 +880,7 @@
     // the font must be in the ROM even when it is left out, as in the firmware
     bytes(rom, offsets.font, 256 * 16, 'font');
     return convertParts(rom, offsets, PART_ALL_COLORS | (options.font ? PART_FONT : 0) | PART_LOGO |
-                        PART_GRADIENT | PART_BAR | PART_SPRITES, notes, options.info);
+                        PART_GRADIENT | PART_BAR | PART_SPRITES, notes, options);
   }
 
   // the parts of a skin convertParts() makes
@@ -877,13 +893,14 @@
   var PART_SPRITES = 0x40;
   var PART_NO_SPRITES = 0x80;   // OAMT without sprites
 
-  function convertParts(rom, offsets, parts, notes, info) {
+  function convertParts(rom, offsets, parts, notes, options) {
+    var info = options && options.info;
     var font = parts & PART_FONT ? convertFont(rom, offsets, notes) : [];
     var grad = parts & PART_GRADIENT ? convertGradient(rom, offsets) : null;
     var bar = parts & PART_BAR ? convertBar(rom, offsets, notes, parts & PART_FONT ? 0 : 1) : null;
     var sprites;
     if (parts & PART_SPRITES) {
-      sprites = convertSprites(rom, offsets, notes);
+      sprites = convertSprites(rom, offsets, notes, options);
     } else {
       // the menu's own sprites stay: keep the logo out of their colors
       sprites = { chunk: parts & PART_NO_SPRITES ? chunk('OAMT', new Uint8Array(228)) : null, colors: [] };
@@ -977,7 +994,7 @@
     if ((have & (1 << THM_MATH)) && (have & (1 << THM_BAR_COLOR))) {
       parts |= PART_BAR;
     }
-    var skin = convertParts(rom, o, parts, notes, options.info);
+    var skin = convertParts(rom, o, parts, notes, options);
     return skin.length ? skin : null;
   }
 
