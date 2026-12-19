@@ -1258,8 +1258,30 @@ end
 
 assign RAM_ADDR = SA1_RAM_HIT ? SA1_RAM_ADDRr[18:0] : MCU_RAM_HIT ? RAM_ADDRr[18:0] : MAPPED_SNES_ADDR[18:0];
 
+`ifdef MK3
+// A SNES write ended RAM_WE and its data drive on the same edge, SNES_WRITE rising. With no
+// branch driving, the data pins' input is don't care, and in the v1.12.0 fit it switched to
+// another owner's data 6 ns before RAM_WE rose at the chip (STA, slow 85C). So a SNES write
+// takes its data from a latch, which follows the SNES data bus while the write runs (as
+// SPEC_DATAr in sd2snes_base), and drives it until two clocks after its WE term ends, unless
+// another owner takes the SRAM first: its address goes out on the same clock.
+reg [7:0] SNES_WR_DATAr = 8'h00;
+always @(posedge CLK2) if(~SNES_WRITE & SNES_CPU_CLK) SNES_WR_DATAr <= SNES_DATAr[0];
+reg [1:0] snes_ram_wr_tail_r = 2'b00;
+always @(posedge CLK2) snes_ram_wr_tail_r <= {snes_ram_wr_tail_r[0], ROM_HIT & IS_SAVERAM & SNES_CPU_CLK & ~SNES_WRITE};
+wire SNES_RAM_WR_ACT /* synthesis keep */ = ROM_HIT & IS_SAVERAM & ~SNES_WRITE;
+wire SNES_RAM_WR_TAIL /* synthesis keep */ = (|snes_ram_wr_tail_r) & ~(SA1_RAM_HIT | MCU_RAM_HIT);
+// keep: the drive is one LUT of these two terms, so the tail holds it while SNES_WRITE
+// rises, with no glitch where they meet
+wire SNES_RAM_WR_DRIVE /* synthesis keep */ = SNES_RAM_WR_ACT | SNES_RAM_WR_TAIL;
+`endif
+
 assign RAM_DATA[7:0] = ( SA1_RAM_WR_HIT ? SA1_RAM_DATAr[7:0]
+`ifdef MK3
+                       : SNES_RAM_WR_DRIVE ? SNES_WR_DATAr
+`else
                        : (ROM_HIT & IS_SAVERAM & ~SNES_WRITE) ? SNES_DATA
+`endif
                        : MCU_RAM_WR_HIT ? MCU_DOUT
                        : 8'bZ
                        );

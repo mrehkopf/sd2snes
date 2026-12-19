@@ -842,16 +842,43 @@ always @(posedge CLK2) MCU_WRITE_1<= SD_DMA_WE_EARLY;
 always @(posedge CLK2) MCU_WRITE_1<= MCU_WRITE;
 `endif
 
+`ifdef MK3
+// A SNES write ended /WE and its data drive on the same edge, SNES_WRITE rising. With no
+// branch driving, the data pins' input is don't care, and a fit may switch it to another
+// owner's data before /WE rises at the chip (in v1.12.0 base it did, 4-9 ns early, and SNES
+// writes took bits of the MCU's last byte). So a SNES write takes its data from a latch,
+// which follows the SNES data bus while the write runs (as SPEC_DATAr in sd2snes_base), and
+// drives it until two clocks after its WE term ends, unless another owner takes the bus
+// first: its address goes out on the same clock.
+reg [7:0] SNES_WR_DATAr = 8'h00;
+always @(posedge CLK2) if(~SNES_WRITE & SNES_CPU_CLK) SNES_WR_DATAr <= SNES_DATAr[0];
+reg [1:0] snes_wr_tail_r = 2'b00;
+always @(posedge CLK2) snes_wr_tail_r <= {snes_wr_tail_r[0], ROM_HIT & IS_WRITABLE & SNES_CPU_CLK & ~SNES_WRITE};
+wire SNES_WR_ACT /* synthesis keep */ = ROM_HIT & ~SNES_WRITE;
+wire SNES_WR_TAIL /* synthesis keep */ = (|snes_wr_tail_r) & ~(MCU_HIT | CX4_HIT);
+// keep: the drive is one LUT of these two terms, so the tail holds it while SNES_WRITE
+// rises, with no glitch where they meet
+wire SNES_WR_DRIVE /* synthesis keep */ = SNES_WR_ACT | SNES_WR_TAIL;
+`endif
+
 assign ROM_DATA[7:0] = ROM_ADDR0
                        ?(SD_DMA_TO_ROM ? (!MCU_WRITE_1 ? MCU_DOUT : 8'bZ)
+`ifdef MK3
+                                        : SNES_WR_DRIVE ? SNES_WR_DATAr
+`else
                                         : (ROM_HIT & ~SNES_WRITE) ? SNES_DATA
+`endif
                                         : MCU_WR_HIT ? MCU_DOUT : 8'bZ
                         )
                        :8'bZ;
 
 assign ROM_DATA[15:8] = ROM_ADDR0 ? 8'bZ
                         :(SD_DMA_TO_ROM ? (!MCU_WRITE_1 ? MCU_DOUT : 8'bZ)
+`ifdef MK3
+                                        : SNES_WR_DRIVE ? SNES_WR_DATAr
+`else
                                         : (ROM_HIT & ~SNES_WRITE) ? SNES_DATA
+`endif
                                         : MCU_WR_HIT ? MCU_DOUT
                                         : 8'bZ
                          );
