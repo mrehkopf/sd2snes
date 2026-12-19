@@ -96,7 +96,20 @@ for good with its ✕ (`hint` in the UI settings).
 A skin file has only what the menu needs, so the pictures its logo, sprites and background were
 made of are gone when it is opened again. The note on opening such a skin says so, and the Logo
 and Background parts say which logo or background they show and that choosing its picture again
-puts it back where it was (the `EDIT` chunk keeps the placement). Save project writes a project file (`<name>.skinproj`)
+puts it back where it was (the `EDIT` chunk keeps the placement).
+
+A skin without the editor's logo settings (one from elsewhere, or an old menu or theme converted on
+opening) gets its logo as the Logo part's picture (`state.logoPic`, at 100% in the frame), so it
+can be moved, resized and dithered like a chosen one. The logo stays as the file has it until one
+of those settings changes; Reset logo goes back to that. For an old menu or a theme the picture is
+its logo with all its colors (the `info` option of `skinconv.js`), from before the conversion
+merged the colors that sit in the entries the new menu keeps for the buttons. When it had to merge
+some, opening says so in a warning, and the Logo part offers "Make it from the original" next to
+the dithering, saying how many colors the original has and how many are free for it. A logo made
+from such a picture writes no logo settings into the `EDIT` chunk, so the saved skin opens the same
+way again.
+
+Save project writes a project file (`<name>.skinproj`)
 to go on with the work later: the same data the browser keeps of the work (`workData` in
 `editor.js`), as JSON, with the opened skin, every change and every picture, however large, and
 `format` (`sd2snes-skin-editor-project`) and `version` (1) first. Open takes it like a skin and

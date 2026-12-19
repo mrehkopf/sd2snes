@@ -110,6 +110,7 @@
       grad: null,               // changed gradient: stops, or null
       bar: null,                // changed selection bar, or null
       logo: null,               // new logo, see openPicture()
+      logoPic: null,            // the opened logo as a picture, see deriveLogo()
       logoHint: null,           // the logo settings an opened skin was saved with
       spr: null,                // changed sprites and background, see sprInit()
       sprHint: null,            // the sprite groups an opened skin was saved with
@@ -228,7 +229,7 @@
       d.grad = state.grad.map(function (s) { return { line: s.line, color: s.color, curve: s.curve || 'linear' }; });
     }
     var lg = state.logo;
-    if (lg && lg.levels) {
+    if (lg && lg.levels && !lg.derived) {
       d.logo = { w: lg.levels[0].w, h: lg.levels[0].h, place: lg.place, dither: lg.dither };
     } else if (state.logoHint && !(lg && lg.blank)) {
       d.logo = state.logoHint;
@@ -1126,7 +1127,9 @@
       doc: { id: state.doc.id, saved: state.doc.saved ? b64(state.doc.saved) : null,
              opened: state.doc.opened ? b64(state.doc.opened) : null },
       logo: lg && lg.rgba ? { place: lg.place, rgba: b64(lg.rgba), dither: lg.dither, blank: !!lg.blank,
-                   src: keep(lg.src) ? lg.src : null } : null
+                   src: keep(lg.src) ? lg.src : null, derived: !!lg.derived, made: !!lg.tiles } : null,
+      logoPic: state.logoPic ? { tiles: b64(state.logoPic.tiles), cgram: Array.from(state.logoPic.cgram),
+                                 merged: state.logoPic.merged } : null
     };
   }
   function restore() {
@@ -1210,7 +1213,20 @@
     if (d.logo && d.logo.src && !picSrc(d.logo.src)) {
       lost++;                   // (the logo stays as it was made, without its picture)
     }
-    if (d.logo) {
+    if (d.logoPic && typeof d.logoPic.tiles === 'string' && Array.isArray(d.logoPic.cgram)) {
+      setLogoPic(unb64(d.logoPic.tiles), new Uint16Array(d.logoPic.cgram), d.logoPic.merged || null);
+    }
+    if (d.logo && d.logo.derived && state.logoPic) {
+      state.logo = derivedLogo();
+      state.logo.place = d.logo.place;
+      state.logo.dither = d.logo.dither || state.logo.dither;
+      state.logo.rgba = rgba;
+      if (d.logo.made) {
+        makeSprites();
+        evaluate();
+        makeLogo();
+      }
+    } else if (d.logo) {
       state.logo = { place: d.logo.place, rgba: rgba, blank: !!d.logo.blank,
                      dither: d.logo.dither || { dither: 'none', amount: 1 },
                      src: picSrc(d.logo.src) ? d.logo.src : null, levels: null, tiles: null, palette: null };
@@ -1377,6 +1393,7 @@
       grad: state.grad ? clone(state.grad) : null,
       bar: state.bar ? clone(state.bar) : null,
       logo: copyLogo(state.logo),
+      logoPic: state.logoPic,
       logoHint: state.logoHint,
       spr: state.spr ? clone(state.spr) : null,
       sprHint: state.sprHint,
@@ -1386,12 +1403,13 @@
   function json(x) { return JSON.stringify(x); }
   function sameSnapshot(a, b) {
     var la = a.logo, lb = b.logo;
-    return a.doc === b.doc && a.base === b.base && a.logoHint === b.logoHint &&
+    return a.doc === b.doc && a.base === b.base && a.logoHint === b.logoHint && a.logoPic === b.logoPic &&
       a.sprHint === b.sprHint && a.bgHint === b.bgHint && json(a.spr) === json(b.spr) &&
       (a.cgram ? same(a.cgram, b.cgram) : !b.cgram) &&
       json(a.textAuto) === json(b.textAuto) && json(a.textMix) === json(b.textMix) &&
       json(a.grad) === json(b.grad) && json(a.bar) === json(b.bar) &&
       (!la ? !lb : !!lb && la.src === lb.src && la.levels === lb.levels && (la.levels || la.rgba === lb.rgba) &&
+        !la.tiles === !lb.tiles &&
         json(la.place) === json(lb.place) && json(la.dither) === json(lb.dither));
   }
   // take the state as a step if it changed
@@ -1454,6 +1472,7 @@
     state.grad = s.grad ? clone(s.grad) : null;
     state.bar = s.bar ? clone(s.bar) : null;
     state.logo = copyLogo(s.logo);
+    state.logoPic = s.logoPic;
     state.logoHint = s.logoHint;
     state.spr = s.spr ? clone(s.spr) : null;
     state.sprHint = s.sprHint;
@@ -2203,12 +2222,73 @@
         }
       });
     }
-    var colors = L.logoColors(0).filter(function (i) { return !spr[i]; });
+    var colors = logoFreeColors(spr);
     var res = L.logoFromImage(lg.rgba, colors, lg.dither);
     lg.tiles = res.tiles;
     lg.palette = res.palette;
     lg.free = colors.length;
     res.palette.forEach(function (e) { cg[e.index] = e.color; });
+  }
+
+  // the colors a logo can have: what the menu doesn't keep, less the
+  // sprites' (spr: spriteColors())
+  function logoFreeColors(spr) {
+    return L.logoColors(0).filter(function (i) { return !spr[i]; });
+  }
+
+  // The opened skin's logo as a picture (state.logoPic), for a skin that
+  // doesn't have the picture it was made from (an old menu, a theme, a
+  // skin from elsewhere): it can then be moved and dithered like a chosen
+  // one. state.logo is a derived logo, which stays the opened one (tiles
+  // null) until one of its settings changes; Reset logo goes back to that.
+  // orig: SkinConv's info for an old menu or a theme, whose picture is the
+  // logo with all its colors, before the conversion merged any.
+  function deriveLogo(orig) {
+    var tiles = null, cgram = null;
+    if (orig && orig.logo) {
+      tiles = orig.logo.tiles;
+      cgram = orig.logo.cgram;
+    } else {
+      state.base.forEach(function (c) {
+        if (c.id === 'LOGO' && c.payload.length === L.consts.LOGO_SIZE) {
+          tiles = c.payload;      // (the last one is the menu's)
+        }
+      });
+      cgram = baseMachine().cgram;
+    }
+    if (tiles && setLogoPic(tiles, cgram, orig && orig.merged || null)) {
+      state.logo = derivedLogo();
+    }
+  }
+  // state.logoPic from a logo (tiles, cgram); false for one without pixels
+  function setLogoPic(tiles, cgram, merged) {
+    if (tiles.length !== L.consts.LOGO_SIZE || cgram.length !== 256) {
+      return false;
+    }
+    var rgba = L.logoToImage(tiles, cgram), seen = {}, colors = 0;
+    for (var i = 0; i < rgba.length; i += 4) {
+      var c = rgba[i] << 16 | rgba[i + 1] << 8 | rgba[i + 2];
+      if (rgba[i + 3] && !seen[c]) {
+        seen[c] = true;
+        colors++;
+      }
+    }
+    if (!colors) {
+      return false;             // (a removed logo: nothing to move)
+    }
+    state.logoPic = { tiles: new Uint8Array(tiles), cgram: new Uint16Array(cgram), merged: merged, colors: colors,
+                      rgba: rgba, levels: L.mipmaps({ w: 256, h: 56, data: rgba }) };
+    return true;
+  }
+  function derivedLogo() {
+    var lp = state.logoPic;
+    return { derived: true, levels: lp.levels, src: null, tiles: null, palette: null, rgba: new Uint8Array(lp.rgba),
+             dither: { dither: 'none', amount: 1 }, place: { x: 0, y: 0, scale: 1, smooth: false } };
+  }
+  // the logo is one the editor makes (from a picture, or none), not the
+  // opened one
+  function logoMade() {
+    return !!state.logo && !(state.logo.derived && !state.logo.tiles);
   }
 
   // the picture's pixels (at most 4096 on the long side; a bigger picture
@@ -2242,6 +2322,7 @@
       }
       makeLogo();
       refreshLogoInfo();
+      logoButtons();
       logoBelow();
       if (hasLogoSprites()) {
         refreshSprites();
@@ -2319,18 +2400,38 @@
   function refreshLogoInfo() {
     var lg = state.logo;
     var opened = state.base.some(function (c) { return c.id === 'LOGO'; });
+    var lp = state.logoPic;
+    var merged = lg && lg.derived && lp && lp.merged;
+    var free = merged && !lg.tiles ? logoFreeColors(spriteColors()).length : 0;
     $('logo-info').textContent = lg && lg.blank ? 'No logo: the gradient shows through.'
+      : merged && !lg.tiles ? 'The logo as the menu shows this file: ' + (merged.colors - merged.free) + ' of its colors were ' +
+        'merged into similar ones, because the menu now keeps their palette entries for the buttons. ' +
+        (lp.colors <= free ? 'Made again, it gets all its ' + lp.colors + ' colors back: they fit.'
+          : 'The original has ' + lp.colors + ' colors, and ' + free + ' are free for the logo: made again, it gets the ' + free +
+            ' that suit it best, and a dithering hides the rest.')
+      : lg && lg.derived && !lg.tiles ? 'The logo of the opened skin. Move it, resize it or choose a dithering to make it again, ' +
+        'or choose a picture to replace it.'
       : lg && lg.palette ? 'Uses ' + lg.palette.length + ' of the ' + lg.free + ' colors free for the logo' +
+        (merged ? ', made from the original logo (' + lp.colors + ' colors)' : '') +
         (!lg.levels && !lg.src ? '. Its picture isn\'t kept here, so it can\'t be moved or resized: choose a picture to change it.' : '')
       : !opened ? 'The built-in logo.'
       : state.logoHint ? 'The logo of the opened skin. To move or resize it, choose its picture again: it goes back where it was.'
       : 'The logo of the opened skin. Choose a picture to replace it.';
   }
+  function logoButtons() {
+    var lg = state.logo, untouched = !!(lg && lg.derived && !lg.tiles);
+    $('logo-revert').disabled = !lg || untouched;
+    $('logo-remove').disabled = !!(lg && lg.blank);
+    $('logo-remake-row').hidden = !(untouched && state.logoPic.merged);
+    if (untouched && state.logoPic.merged) {
+      $('logo-remake').textContent = state.logoPic.colors <= logoFreeColors(spriteColors()).length ?
+        'Make it from all its colors' : 'Make it from the original';
+    }
+  }
   function refreshLogo() {
     var lg = state.logo;
     logoBelow();
-    $('logo-revert').disabled = !lg;
-    $('logo-remove').disabled = !!(lg && lg.blank);
+    logoButtons();
     $('logo-place').hidden = !(lg && lg.levels);
     $('logo-dither-row').hidden = !lg || !!lg.blank;
     if (lg) {
@@ -2837,7 +2938,7 @@
     // the sprites and background that stay
     var fixed = new Uint8Array(256).fill(1);
     L.logoColors(0).forEach(function (i) { fixed[i] = 0; });
-    if (!state.logo) {
+    if (!logoMade()) {
       S.logoColors(base, fixed);
     }
     S.colorsUsed(kept, fixed);
@@ -2952,7 +3053,7 @@
       }
       logoMoved = false;
       makeSprites();
-      if (state.logo) {
+      if (logoMade()) {
         makeLogo();
         refreshLogoInfo();
       }
@@ -3285,7 +3386,7 @@
     }
     var load = sprOut ? sprOut.load : S.lineLoad(lay);
     var lost = lineRanges(load, function (l) { return l.lost || l.dropped; });
-    var free = 0, sc = spriteColors(), fixedLogo = state.logo ? null : S.logoColors(baseMachine());
+    var free = 0, sc = spriteColors(), fixedLogo = logoMade() ? null : S.logoColors(baseMachine());
     for (i = 192; i < 256; i++) {
       if ((i & 15) && !sc[i] && !(fixedLogo && fixedLogo[i])) {
         free++;
@@ -4576,8 +4677,9 @@
 
   // a new document from a skin file (handle: the file to save it to, where
   // the page can write files), or from a project file (handle: that file);
-  // false if it is neither
-  function openBytes(bytes, name, handle) {
+  // false if it is neither. orig: SkinConv's info, for a skin converted
+  // from an old menu or a theme (see deriveLogo)
+  function openBytes(bytes, name, handle, orig) {
     var pj = projectOf(bytes, name);
     if (pj) {
       if (pj.project) {
@@ -4605,6 +4707,9 @@
       if (t) {
         n.push({ text: t });
       }
+    }
+    if (!state.logoHint) {
+      deriveLogo(orig);
     }
     report.forEach(function (c) {
       if (!c.applied && c.id !== L.EDIT_ID) {
@@ -4636,7 +4741,7 @@
   // src/skinconv.c), and opened as a new skin file
   function openOld(bytes, name, font) {
     var C = window.SkinConv;
-    var conv = [], skin = null, what = '', menu = false, why = '';
+    var conv = [], skin = null, what = '', menu = false, why = '', info = {};
     var pic = pictureType(bytes);
     if (pic) {
       // (Open is for skins; a picture goes into one of the parts)
@@ -4656,14 +4761,14 @@
         why = 'a menu ROM (64 KB) of a version the editor doesn\'t know';
       } else {
         try {
-          skin = C.convert(bytes, v, conv, { font: font });
+          skin = C.convert(bytes, v, conv, { font: font, info: info });
           what = 'an old menu ROM' + (String(v.name || '').trim() ? ', ' + String(v.name).trim() : '');
         } catch (e) {
           why = 'a menu ROM whose graphics aren\'t where its version keeps them, so it may be damaged (' + e.message + ')';
         }
       }
     } else if (C && bytes.length >= 8 && String.fromCharCode.apply(null, bytes.subarray(0, 8)) === 'FXTHEME1') {
-      skin = C.convertTheme(bytes, conv);
+      skin = C.convertTheme(bytes, conv, { info: info });
       what = 'a theme file';
       why = skin ? '' : 'a theme file with nothing the menu can use, or a damaged one';
     }
@@ -4674,14 +4779,27 @@
       return false;
     }
     lastLeft = null;
-    if (!openBytes(skin, name.replace(/\.[^.]*$/, '') + '.skin', null)) {
+    if (!openBytes(skin, name.replace(/\.[^.]*$/, '') + '.skin', null, info)) {
       return false;
     }
     state.doc.opened = state.doc.saved; // (as converted: New or Open over it puts nothing aside)
     state.doc.saved = null;             // not a skin file yet: save it as one
     var n = [{ text: 'Converted ' + name + ' (' + what + ') into a skin, the same way the menu does. ' +
                'Save it to keep it as a skin file.' }];
-    conv.forEach(function (t) { n.push({ text: t }); });
+    var m = info.merged;
+    conv.forEach(function (t) {
+      if (!(m && /^Logo: .*merged/.test(t))) {
+        n.push({ text: t });
+      }
+    });
+    if (m) {
+      // (the converter's note on it, as a warning: it changes the look)
+      n.push({ warn: true, text: 'The logo lost colors: ' + m.colors + ' of them are in palette entries the menu now keeps for ' +
+               'the buttons, and ' + (m.free ? 'only ' + m.free : 'no') + ' free ones were left, so ' + (m.colors - m.free) +
+               ' were merged into similar colors (up to ' + m.worst.toFixed(1) + ' of 31 steps apart). The menu does the same ' +
+               'when this file is chosen as a skin. The Logo part can make it again from the original, with dithering.',
+               action: { label: 'Show the logo', fn: function () { showPart('tab-logo'); } } });
+    }
     if (menu) {
       n.push(font ? { text: 'With the theme\'s font, for plain ASCII, the window frames, the ellipsis and the bullet; all other characters come from the built-in font.',
                       action: { label: 'Leave the font out', fn: function () { openOld(bytes, name, false); } } }
@@ -4783,7 +4901,7 @@
 
   function refreshAll() {
     makeSprites();
-    if (state.logo && state.spr) {
+    if (logoMade() && state.spr) {
       makeLogo();
     }
     evaluate();
@@ -4950,7 +5068,7 @@
       state.cgram = null;
       state.textMix = { contrast: 0.8, toward: 0 };
       state.textAuto = null;
-      if (state.logo) {
+      if (logoMade()) {
         makeLogo();
       }
       refreshAll();
@@ -5094,13 +5212,20 @@
       setNotice({ kind: dropped ? 'drips' : 'removed', text: text, before: stepBefore(),
                   actions: dropped ? [{ label: 'Restore paint drips', fn: restoreDrips }] : [] });
     });
+    // the logo of an old menu made again from its original (as a change
+    // of the dithering does, with the dithering it has)
+    $('logo-remake').addEventListener('click', function () {
+      if (state.logo && state.logo.derived) {
+        placeChanged(true);
+      }
+    });
     $('logo-revert').addEventListener('click', function () {
       if (state.logo) {
         var base = baseMachine();
         if (state.cgram && state.logo.palette) {
           state.logo.palette.forEach(function (e) { state.cgram[e.index] = base.cgram[e.index]; });
         }
-        state.logo = null;
+        state.logo = state.logoPic ? derivedLogo() : null;
       }
       if (hasLogoSprites()) {
         state.spr.groups = state.spr.groups.filter(function (g) { return !g.fromLogo; });

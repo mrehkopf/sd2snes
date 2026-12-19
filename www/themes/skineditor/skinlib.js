@@ -1063,6 +1063,29 @@
     };
   }
 
+  // the picture of a logo (tiles: the LOGO payload; cgram: 256 BGR555
+  // colors): rgba of 256x56, transparent where the color is 0 (the gradient
+  // shows). logoFromImage gives the same colors back for it.
+  function logoToImage(tiles, cgram) {
+    var rgba = new Uint8Array(256 * 56 * 4);
+    for (var y = 0; y < 56; y++) {
+      for (var x = 0; x < 256; x++) {
+        var to = ((y >> 3) * 32 + (x >> 3)) * 64 + (y & 7) * 2;
+        var bit = 7 - (x & 7);
+        var v = 0;
+        for (var p = 0; p < 8; p++) {
+          v |= ((tiles[to + (p >> 1) * 16 + (p & 1)] >> bit) & 1) << p;
+        }
+        if (v) {
+          var o = (y * 256 + x) * 4;
+          rgba.set(toRgb(cgram[v]), o);
+          rgba[o + 3] = 255;
+        }
+      }
+    }
+    return rgba;
+  }
+
   // the palette color (index into pc, [[r, g, b]] in 5-bit units) of each
   // opaque pixel of W x H, dithered as DITHERS mode with strength amount:
   // fl has the colors in 5-bit units, unrounded, 3 per pixel (error
@@ -1306,6 +1329,7 @@
     barFromCrsr: barFromCrsr,
     crsrFromBar: crsrFromBar,
     logoFromImage: logoFromImage,
+    logoToImage: logoToImage,
     ditherIndex: ditherIndex,
     mipmaps: mipmaps,
     resample: resample,

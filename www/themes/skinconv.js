@@ -5,7 +5,7 @@
  *
  *   SkinConv.detect(rom)                          -> offsets, or null (unknown version)
  *   SkinConv.convert(rom, offsets[, notes[, options]]) -> Uint8Array (the .skin file)
- *   SkinConv.convertTheme(thm[, notes])           -> Uint8Array, or null (not a theme)
+ *   SkinConv.convertTheme(thm[, notes[, options]]) -> Uint8Array, or null (not a theme)
  *
  * rom:     the menu ROM (Uint8Array, file offset = SNES address & $FFFF)
  * offsets: the asset offsets of that ROM, as detect() returns them (name,
@@ -17,6 +17,12 @@
  * options: optional; {font: true} converts the menu's font as well. By
  *          default the skin has no font, and the new menu keeps its
  *          built-in one (the firmware's default, SkinOldMenuFont: 0).
+ *          {info: {}}: an object the conversion fills in for editors
+ *          (the skin stays the same): info.logo = {tiles, cgram}, the
+ *          logo as the old menu shows it, before colors move out of the
+ *          entries the new menu reserves (tiles: the LOGO payload format,
+ *          cgram: 256 BGR555 colors); info.merged = {colors, free, worst}
+ *          if some of its colors had to be merged (see convertLogoPalette).
  *
  * Works in the browser (global SkinConv) and in node (module.exports).
  * The firmware converts menu ROMs and themes used as skins the same way
@@ -690,10 +696,17 @@
   // reserved range, then write the colors of the parts (all colors except
   // the reserved range, or only the text colors and the logo's; no logo:
   // only the palette)
-  function convertLogoPalette(rom, o, spriteColors, notes, parts) {
+  function convertLogoPalette(rom, o, spriteColors, notes, parts, info) {
     var withLogo = (parts & PART_LOGO) !== 0;
     var logo = withLogo ? Uint8Array.from(bytes(rom, o.logo, 14336, 'logo')) : null;
     var palette = Uint8Array.from(bytes(rom, o.palette, 512, 'palette'));
+    if (info && withLogo) {
+      var cgram = new Uint16Array(256);
+      for (var i = 0; i < 256; i++) {
+        cgram[i] = (palette[2 * i] | (palette[2 * i + 1] << 8)) & 0x7fff;
+      }
+      info.logo = { tiles: Uint8Array.from(logo), cgram: cgram };
+    }
     var pixels = new Uint8Array(224 * 64);
     var used = [];
     var tile, y, x, p, v;
@@ -763,6 +776,9 @@
         into[best] = bestInto;
         worst = Math.max(worst, bestDist === Infinity ? 0 : bestDist);
         moving.splice(moving.indexOf(best), 1);
+      }
+      if (info) {
+        info.merged = { colors: sources.length, free: targets.length, worst: worst };
       }
       notes.push('Logo: ' + sources.length + ' of its colors are in palette entries that ' +
                  'newer menus reserve (36-47, 52-63, 65-79), and only ' + targets.length +
@@ -848,7 +864,7 @@
     // the font must be in the ROM even when it is left out, as in the firmware
     bytes(rom, offsets.font, 256 * 16, 'font');
     return convertParts(rom, offsets, PART_ALL_COLORS | (options.font ? PART_FONT : 0) | PART_LOGO |
-                        PART_GRADIENT | PART_BAR | PART_SPRITES, notes);
+                        PART_GRADIENT | PART_BAR | PART_SPRITES, notes, options.info);
   }
 
   // the parts of a skin convertParts() makes
@@ -861,7 +877,7 @@
   var PART_SPRITES = 0x40;
   var PART_NO_SPRITES = 0x80;   // OAMT without sprites
 
-  function convertParts(rom, offsets, parts, notes) {
+  function convertParts(rom, offsets, parts, notes, info) {
     var font = parts & PART_FONT ? convertFont(rom, offsets, notes) : [];
     var grad = parts & PART_GRADIENT ? convertGradient(rom, offsets) : null;
     var bar = parts & PART_BAR ? convertBar(rom, offsets, notes, parts & PART_FONT ? 0 : 1) : null;
@@ -875,7 +891,7 @@
         sprites.colors[c] = true;
       }
     }
-    var lp = convertLogoPalette(rom, offsets, sprites.colors, notes, parts);
+    var lp = convertLogoPalette(rom, offsets, sprites.colors, notes, parts, info);
     var chunks = lp.cgen.concat(font, [lp.logo, grad, bar, sprites.chunk])
       .filter(function (c) { return c; });
     var size = chunks.reduce(function (sum, c) { return sum + c.length; }, 0);
@@ -902,8 +918,9 @@
   var THM_SLOTS = [null, [0x0080, 64], [0x3c00, HDMA_MATH_WRAM], [0x3c20, 8], [0x3a00, 55], null, null,
                    [0x0000, 512], [0x0200, 14336]];
   var THM_LOGO_PAL = 1, THM_MATH = 2, THM_BAR_COLOR = 3, THM_PAL_SRC = 4, THM_PALETTE = 7, THM_LOGO = 8;
-  function convertTheme(thm, notes) {
+  function convertTheme(thm, notes, options) {
     notes = notes || [];
+    options = options || {};
     if (!(thm instanceof Uint8Array)) {
       thm = new Uint8Array(thm);
     }
@@ -960,7 +977,7 @@
     if ((have & (1 << THM_MATH)) && (have & (1 << THM_BAR_COLOR))) {
       parts |= PART_BAR;
     }
-    var skin = convertParts(rom, o, parts, notes);
+    var skin = convertParts(rom, o, parts, notes, options.info);
     return skin.length ? skin : null;
   }
 
