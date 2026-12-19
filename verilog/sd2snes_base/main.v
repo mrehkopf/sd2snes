@@ -987,8 +987,17 @@ wire [7:0] SNES_ROM_DOUT = SPEC_HIT
                            ? (SPEC_BUSY ? (SPEC_ADDRr[0] ? ROM_DATA[7:0] : ROM_DATA[15:8])
                                         : (SPEC_ADDRr[0] ? SPEC_DATAr[7:0] : SPEC_DATAr[15:8]))
                            : (ROM_ADDR0 ? ROM_DATA[7:0] : ROM_DATA[15:8]);
-// a SNES write must not fight whoever has the bus in the high phase
-wire SNES_ROMDATA_DRIVE = (SPEC_WRr | (ROM_HIT & ~loop_enable & ~SPEC_HIT)) & ~SNES_WRITE;
+// A SNES write takes its data from the latch, which follows the SNES data bus while the
+// write runs, and drives it until two clocks after the write state ends: /WE rises up to
+// 16 ns after SNES_WRITE, and when the data went with SNES_WRITE the pins switched to
+// another owner's data 7 ns after it, before /WE rose (MCU_DOUT bits landed in SNES writes).
+// The write state's bit gates it, so a SPEC_WRr left set by the SNES clock stopping drives
+// nothing.
+reg spec_wr_tail_r = 1'b0;
+always @(posedge CLK2) spec_wr_tail_r <= SPEC_WRr & |(STATE & ST_SNES_ADDR);
+wire SPEC_WR_DRIVE = (SPEC_WRr & |(STATE & ST_SNES_ADDR)) | spec_wr_tail_r;
+// flash writes: a SNES write must not fight whoever has the bus in the high phase
+wire SNES_FLASH_DRIVE = ROM_HIT & ~loop_enable & ~SPEC_HIT & ~SNES_WRITE;
 `endif
 
 assign SNES_DATA = (r213f_enable & ~SNES_PARD) ? (r213f_forceread ? 8'bZ : r213fr)
@@ -1533,7 +1542,8 @@ assign ROM_DATA[7:0] = (ROM_ADDR0 || (!SD_DMA_TO_ROM && CTX_HIT && CTX_ROM_WORDr
                                        : CTX_WR_HIT ? CTX_ROM_DATAr[15:8]
                                        : DMA_WR_HIT ? DMA_ROM_DATAr[15:8]
 `ifdef MK3
-                                       : SNES_ROMDATA_DRIVE ? SNES_DATA
+                                       : SPEC_WR_DRIVE ? SPEC_DATAr[7:0]
+                                       : SNES_FLASH_DRIVE ? SNES_DATA
 `else
                                        : (ROM_HIT & ~loop_enable & ~SNES_WRITE) ? SNES_DATA
 `endif
@@ -1546,7 +1556,8 @@ assign ROM_DATA[15:8] = ROM_ADDR0 ? 8'bZ
                                         : CTX_WR_HIT ? CTX_ROM_DATAr[7:0]
                                         : DMA_WR_HIT ? DMA_ROM_DATAr[7:0]
 `ifdef MK3
-                                        : SNES_ROMDATA_DRIVE ? SNES_DATA
+                                        : SPEC_WR_DRIVE ? SPEC_DATAr[15:8]
+                                        : SNES_FLASH_DRIVE ? SNES_DATA
 `else
                                         : (ROM_HIT & ~loop_enable & ~SNES_WRITE) ? SNES_DATA
 `endif
