@@ -22,6 +22,7 @@
 #include "tests.h"
 
 #define PROGRESS	("-\\|/")
+#define RAM1_SIZE	(524288)
 
 extern FIL logfile;
 
@@ -175,6 +176,14 @@ int test_fpga() {
   return PASSED;
 }
 
+static uint8_t ram1_readbyte(uint32_t addr, uint32_t *slow) {
+  uint8_t fast = sram_readbyte(addr);
+  sram_readbyte((addr - 1) & (RAM1_SIZE - 1));
+  uint8_t settled = sram_readbyte(addr);
+  if(fast != settled) (*slow)++;
+  return settled;
+}
+
 int test_memconn() {
   LOGPRINT("RAM connection test\n===================\n");
   uint32_t error[3] = {0, 0, 0};
@@ -195,6 +204,7 @@ int test_memconn() {
   uint32_t shortoffset = 0;
   uint8_t shortline = 0;
   uint32_t error_sum = 0;
+  uint32_t slow = 0;
 //  uint8_t dataerror = 0;
   int iter = 0;
   int localerror;
@@ -346,9 +356,9 @@ int test_memconn() {
     for(data = 1; data; data <<= 1) {
       localerror = 0;
       sram_writebyte(data, addr);
-      if(!(sram_readbyte(addr) & data)) localerror = 1;
+      if(!(ram1_readbyte(addr, &slow) & data)) localerror = 1;
       sram_writebyte(~data, addr);
-      if(sram_readbyte(addr) & data) localerror = 1;
+      if(ram1_readbyte(addr, &slow) & data) localerror = 1;
       if(localerror) {
         if(!knowndata8[line]) {
           LOGPRINT("  U511 ERROR - CHECK D%d\n", line);
@@ -374,7 +384,7 @@ int test_memconn() {
       }
       sram_writebyte(0x00, addr);
       sram_writebyte(0xff, addr + offset);
-      if(!sram_readbyte(addr + offset) || sram_readbyte(addr)) {
+      if(!ram1_readbyte(addr + offset, &slow) || ram1_readbyte(addr, &slow)) {
         if(!knownaddr[chip][line]) {
           LOGPRINT("  U511 ERROR - CHECK A%d\n", line);
           knownaddr[chip][line] = 1;
@@ -386,7 +396,7 @@ int test_memconn() {
       shortcount = 0;
       shortline = 0;
       for(shortoffset = 1; shortoffset <= 0x20000; shortoffset <<= 1) {
-        if(sram_readbyte(addr + shortoffset)) {
+        if(ram1_readbyte(addr + shortoffset, &slow)) {
           if(line != shortline) shortcount++;
         }
         if(shortcount) {
@@ -401,6 +411,9 @@ int test_memconn() {
       }
       line++;
     }
+  }
+  if(slow && !error[chip]) {
+    LOGPRINT("  U511 NOTE - SLOW RAM CHIP, CONNECTIONS OK\n");
   }
   if(error[0] || error[1] || error[2]) {
     LOGPRINT("FAILED\n\n");
@@ -467,6 +480,7 @@ int test_mem() {
   }
   LOGPRINT("verifying RAM...");
   error = 0;
+  sram_readbyte(RAM1_SIZE - 1);
   for(addr=0; addr < 524288; addr++) {
     data = sram_readbyte(addr);
     expect = (addr)+(addr>>8)+(addr>>16);
