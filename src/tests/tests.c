@@ -347,7 +347,7 @@ int test_memconn() {
     data = 1;
     chip = 0;
 
-    for(offset = 1; offset <= 0x20000; offset <<= 1) {
+    for(offset = 1; offset <= 0x40000; offset <<= 1) {
       sram_writebyte(0x00, offset);
     }
 
@@ -378,8 +378,8 @@ int test_memconn() {
     }
 
     line = 0;
-    for(offset = 1; offset <= 0x20000; offset <<= 1) {
-      for(shortoffset = 1; shortoffset <= 0x20000; shortoffset <<= 1) {
+    for(offset = 1; offset <= 0x40000; offset <<= 1) {
+      for(shortoffset = 1; shortoffset <= 0x40000; shortoffset <<= 1) {
         sram_writebyte(0, addr + shortoffset);
       }
       sram_writebyte(0x00, addr);
@@ -395,7 +395,7 @@ int test_memconn() {
       // check possible shorted address lines
       shortcount = 0;
       shortline = 0;
-      for(shortoffset = 1; shortoffset <= 0x20000; shortoffset <<= 1) {
+      for(shortoffset = 1; shortoffset <= 0x40000; shortoffset <<= 1) {
         if(ram1_readbyte(addr + shortoffset, &slow)) {
           if(line != shortline) shortcount++;
         }
