@@ -561,9 +561,9 @@ int main(void) {
           cmd = ss_cmd;
           if(!cmd) {
             loop_ticks = getticks();
-            // debug output only: get_cic_state() busy-samples for about 10 ms and
-            // keeps usbint_handler() from running, which holds up USB commands
-            // printf("%s ", get_cic_statename(get_cic_state()));
+            // get_cic_state() busy-samples for about 10 ms and keeps
+            // usbint_handler() from running, which holds up USB commands
+            DBG_CIC printf("%s ", get_cic_statename(get_cic_state()));
             cmd=snes_main_loop();
             if (usb_cmd && !cmd) cmd = usb_cmd;
           }
