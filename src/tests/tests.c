@@ -618,45 +618,56 @@ int test_clk() {
 
 int test_sddma() {
   uint32_t len;
+  uint8_t dumpfilename[40];
+  int failed = 0;
+  LOGPRINT("SD DMA test\n===========\n");
   fpga_select_mem(0);
-  LOGPRINT("SD DMA test\n===========\nclearing RAM - ");
-  sram_memset(0, 1048576, 0);
-  LOGPRINT("loading test file - ");
-  if((len = load_sram_offload((uint8_t*)"/sd2snes/dmatest.bin", 0)) != 1048576) {
-    LOGPRINT("DMA test file size mismatch! (expected 1048576, got %lu)\nFAILED\n\n\n", len);
-    return FAILED;
-  }
+  const uint32_t bases[] = RAM0_BASES;
+  for(int chip = 0; chip < RAM0_NUM_CHIPS; chip++) {
+    uint32_t base = bases[chip];
+    LOGPRINT("clearing RAM - ");
+    sram_memset(base, 1048576, 0);
+    LOGPRINT("loading test file - ");
+    if((len = load_sram_offload((uint8_t*)"/sd2snes/dmatest.bin", base)) != 1048576) {
+      LOGPRINT("DMA test file size mismatch! (expected 1048576, got %lu)\nFAILED\n\n\n", len);
+      return FAILED;
+    }
 
-  LOGPRINT("verifying -");
+    LOGPRINT("verifying -");
 
-  uint32_t addr;
-  uint8_t data, expect;
-  int error = 0;
-  set_mcu_addr(0);
-  FPGA_SELECT();
-  FPGA_TX_BYTE(0x88);
-  uint8_t patt[4] = {0xff, 0x55, 0xaa, 0x00};
-  for(addr=0; addr < 1048576; addr++) {
-    if((addr&0xffff) == 0)printf("\x8%c", PROGRESS[(addr>>16)&3]);
-    FPGA_WAIT_RDY();
-    data = FPGA_RX_BYTE();
-    expect = patt[(addr >> 18) & 3] ^ ((addr & 1) * 255);
-    if(data != expect) {
-      LOGPRINT("error @0x%06lx: expected 0x%02x, got 0x%02x\n", addr, expect, data);
-      error++;
-      if(error>20) {
-        LOGPRINT("too many errors, aborting\n");
-        break;
+    uint32_t addr;
+    uint8_t data, expect;
+    int error = 0;
+    set_mcu_addr(base);
+    FPGA_SELECT();
+    FPGA_TX_BYTE(0x88);
+    uint8_t patt[4] = {0xff, 0x55, 0xaa, 0x00};
+    for(addr=0; addr < 1048576; addr++) {
+      if((addr&0xffff) == 0)printf("\x8%c", PROGRESS[(addr>>16)&3]);
+      FPGA_WAIT_RDY();
+      data = FPGA_RX_BYTE();
+      expect = patt[(addr >> 18) & 3] ^ ((addr & 1) * 255);
+      if(data != expect) {
+        LOGPRINT("error @0x%06lx: expected 0x%02x, got 0x%02x\n", addr+base, expect, data);
+        error++;
+        if(error>20) {
+          LOGPRINT("too many errors, aborting\n");
+          break;
+        }
       }
     }
+    FPGA_DESELECT();
+    if(error) {
+      LOGPRINT("** SD DMA ERROR (U50%d). CHECK RAM TEST, SD SLOT, FPGA, U401\n", chip+1);
+      LOGPRINT("FAILED\n");
+      snprintf((char*)dumpfilename, sizeof(dumpfilename), "/sd2snes/dma_dump_u50%d.bin", chip+1);
+      LOGPRINT("Saving dump to %s...", dumpfilename);
+      save_sram(dumpfilename, 1048576, base);
+      LOGPRINT("\n\n\n");
+      failed = 1;
+    }
   }
-  FPGA_DESELECT();
-  if(error) {
-    LOGPRINT("** SD DMA ERROR. CHECK RAM TEST, SD SLOT, FPGA, U401\n");
-    LOGPRINT("FAILED\n");
-    LOGPRINT("Saving dump to /sd2snes/dma_dump.bin...");
-    save_sram((uint8_t*)"/sd2snes/dma_dump.bin", 1048576, 0);
-    LOGPRINT("\n\n\n");
+  if(failed) {
     return FAILED;
   }
   LOGPRINT("PASSED\n\n\n");
