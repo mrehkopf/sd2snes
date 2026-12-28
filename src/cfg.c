@@ -561,7 +561,6 @@ int cfg_clr_autoboot_rom() {
   return 0;
 }
 
-/* make binary config available to menu */
 /* Set the menu skin: a path in SKIN_BASEDIR is stored as the file name
    only; a path that doesn't fit leaves the setting unchanged. */
 void cfg_set_skin_name(const char *path) {
@@ -576,6 +575,7 @@ void cfg_set_skin_name(const char *path) {
   strcpy((char*)CFG.skin_name, path);
 }
 
+/* make binary config available to menu */
 void cfg_load_to_menu() {
   sram_writeblock(&CFG, SRAM_MENU_CFG_ADDR, sizeof(cfg_t));
 }
