@@ -316,6 +316,7 @@ int test_memconn() {
             if(!knowncoll16[chip-1][line][shortline]) {
               LOGPRINT("  U50%d ERROR - CHECK POSSIBLE SHORT A%d - A%d\n", chip, line, shortline);
               knowncoll16[chip-1][line][shortline] = 1;
+              error[chip]++;
             }
           }
           shortline++;
