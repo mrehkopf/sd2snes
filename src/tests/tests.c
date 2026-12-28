@@ -309,10 +309,10 @@ int test_memconn() {
         shortline = 0;
         for(shortoffset = RAM0_SECOND_ADDR; shortoffset <= 0x800000; shortoffset <<= 1) {
           if(sram_readbyte(addr + shortoffset)) {
-            shortcount++;
+            if(line != shortline) shortcount++;
           }
-          if(shortcount > 1) {
-            shortcount = 1;
+          if(shortcount) {
+            shortcount = 0;
             if(!knowncoll16[chip-1][line][shortline]) {
               LOGPRINT("  U50%d ERROR - CHECK POSSIBLE SHORT A%d - A%d\n", chip, line, shortline);
               knowncoll16[chip-1][line][shortline] = 1;
