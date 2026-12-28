@@ -220,7 +220,7 @@ int test_memconn() {
   // RAM 0 TESTS (2 ICs)
   fpga_select_mem(0);
 
-  const uint8_t ram0_bases[] = RAM0_BASES;
+  const uint32_t ram0_bases[] = RAM0_BASES;
   for(chip = 1; chip <= RAM0_NUM_CHIPS; chip++) {
     addr = ram0_bases[chip-1];
     LOGPRINT("\nTesting RAM0.%d (U50%d)...\n", chip, chip);

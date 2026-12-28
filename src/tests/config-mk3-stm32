@@ -244,6 +244,6 @@ SYSTICK_CALIB_MS      = 1
 SYSTICK_DESIRED_MS    = 10
 
 RAM0_NUM_CHIPS        = (2)
-RAM0_BASES            = {0, 2}
-RAM0_SECOND_ADDR      = (4)
+RAM0_BASES            = {0, 0x800000}
+RAM0_SECOND_ADDR      = (2)
 

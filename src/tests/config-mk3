@@ -257,6 +257,6 @@ SPIEMU_FORCE_BIT      = 22
 BOOTLDR_SIZE          = (0xC000)
 
 RAM0_NUM_CHIPS        = (2)
-RAM0_BASES            = {0, 2}
-RAM0_SECOND_ADDR      = (4)
+RAM0_BASES            = {0, 0x800000}
+RAM0_SECOND_ADDR      = (2)
 
