@@ -116,8 +116,8 @@ int main(void) {
                           "FPGA    ", "RAM     ", "SD DMA  ", "CLK     ",
                           "DAC     ", "SNES IRQ", "SNES RAM", "SNES PA " };
 
-  char *teststate_names [4] = { "no run", "Passed", "FAILED", "not implemented" };
-  char *teststate_colornames [4] = { "no run", "\x1b[32;1mPassed\x1b[m", "\x1b[31;1mFAILED\x1b[m", "\x1b[30;1mnot implemented\x1b[m" };
+  char *teststate_names [] = { "no run", "Passed", "FAILED", "not implemented", "Warning" };
+  char *teststate_colornames [] = { "no run", "\x1b[32;1mPassed\x1b[m", "\x1b[31;1mFAILED\x1b[m", "\x1b[30;1mnot implemented\x1b[m", "\x1b[33;1mWarning\x1b[m" };
 
   const char* mem_errors[13] = {"** SNES MEM TEST A10 ERROR. CHECK RA108, U103, FPGA\n",
                                 "** SNES MEM TEST A11 ERROR. CHECK RA109, U103, FPGA\n",
@@ -255,6 +255,9 @@ for(int i=0; i<1; i++) {
   for(int testcount=0; testcount < numtests; testcount++) {
     f_printf(&logfile, "%s  %s\n", testnames[testcount], teststate_names[testresults[testcount]]);
     printf("%s  %s\n", testnames[testcount], teststate_colornames[testresults[testcount]]);
+    if(testresults[testcount] == WARNING && overallresult != FAILED) {
+      overallresult = WARNING;
+    }
     if(testresults[testcount] == FAILED) {
       overallresult = FAILED;
     }
@@ -268,6 +271,8 @@ for(int i=0; i<1; i++) {
   while(1) {
     if(overallresult == PASSED) {
       rdybright(ledbright);
+    } else if(overallresult == WARNING) {
+      readbright(ledbright);
     } else {
       writebright(ledbright);
     }

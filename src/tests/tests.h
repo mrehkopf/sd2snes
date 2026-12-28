@@ -27,6 +27,6 @@ enum tests { TEST_SD = 0,
              TEST_SNES_RAM,
              TEST_SNES_PA };
 
-enum teststates { NO_RUN = 0, PASSED, FAILED, NO_IMPL };
+enum teststates { NO_RUN = 0, PASSED, FAILED, NO_IMPL, WARNING };
 
 #endif

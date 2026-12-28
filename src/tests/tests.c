@@ -428,6 +428,10 @@ int test_memconn() {
     LOGPRINT("FAILED\n\n");
     return FAILED;
   }
+  if(slow) {
+    LOGPRINT("WARNING\n\n");
+    return WARNING;
+  }
   LOGPRINT("PASSED\n\n");
   return PASSED;
 }
