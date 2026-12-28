@@ -143,7 +143,7 @@ int main(void) {
   rdyled(1);
   writeled(0);
   readled(0);
-  LOGPRINT("===log opened===\n");
+  LOGPRINT("===log opened===\ndiagnostics version: " CONFIG_VERSION "\n");
   f_sync(&logfile);
   testresults[TEST_SD] = test_sd();
   f_sync(&logfile);
