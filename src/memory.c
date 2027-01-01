@@ -877,7 +877,8 @@ void save_sram(uint8_t* filename, uint32_t sram_size, uint32_t base_addr) {
   uint32_t remain = sram_size;
   size_t copy;
   FPGA_DESELECT();
-  file_open(filename, FA_CREATE_ALWAYS | FA_WRITE);
+  /* prevent wiping save on power off */
+  file_open(filename, FA_OPEN_ALWAYS | FA_WRITE);
   if(file_res) {
     uart_putc(0x30+file_res);
     return;
@@ -899,6 +900,7 @@ void save_sram(uint8_t* filename, uint32_t sram_size, uint32_t base_addr) {
     remain -= copy;
   }
   FPGA_DESELECT();
+  f_truncate(&file_handle);
   file_close();
 }
 

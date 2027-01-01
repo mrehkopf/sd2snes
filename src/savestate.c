@@ -346,6 +346,8 @@ void save_backup_state() {
   snprintf(extend, sizeof(extend), "%02d.state", slot);
   append_file_basename(line, (char*)file_lfn, extend, sizeof(line));
 
+  /* prevents reading corrupted save state */
+  f_unlink((TCHAR*) line);
   save_sram((uint8_t*) line, SS_STATE_SIZE, SS_BUF_ADDR);
   // request done, clear the busy bit in the slot
   sram_writebyte(0, SS_OP_ADDR);
